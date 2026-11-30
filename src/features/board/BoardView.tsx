@@ -31,6 +31,7 @@ import { nowIso } from '../../lib/id'
 import { byPosition } from '../../lib/ordering'
 import { isDockList } from '../../lib/dock'
 import type { DockSlot } from '../../lib/dock'
+import { isWaitingList } from '../../lib/lists'
 import { useStore } from '../../lib/state'
 import type { Board, Card, ID, Label } from '../../lib/types'
 import {
@@ -41,6 +42,7 @@ import {
 import { BoardDock, DOCK_DROP_PREFIX, ensureDockList } from './BoardDock'
 import { CardFace } from './CardTile'
 import { ListColumn } from './ListColumn'
+import { WaitingPanel } from './WaitingPanel'
 
 /** `list:<id>` pour les colonnes, l'identifiant nu pour les cartes : les deux familles cohabitent dans un même DndContext. */
 const LIST_PREFIX = 'list:'
@@ -129,8 +131,19 @@ export function BoardView({ board, onOpenCard }: { board: Board; onOpenCard: (id
     [store.lists, board.id],
   )
 
-  /** Les colonnes affichées : MODELS, PIN, INBOX et BACKLOG vivent dans la barre du bas. */
-  const lists = useMemo(() => allLists.filter((list) => !isDockList(list)), [allLists])
+  /**
+   * Toutes les listes qui portent des cartes sur le tableau : MODELS, PIN,
+   * INBOX et BACKLOG vivent dans la barre du bas et en sont exclues. C'est la
+   * référence pour le glisser-déposer — le panneau d'attente en fait partie,
+   * même s'il s'affiche à l'écart.
+   */
+  const columns = useMemo(() => allLists.filter((list) => !isDockList(list)), [allLists])
+
+  /** WAITING : plus une colonne qui défile, un panneau ancré à droite. */
+  const waitingList = useMemo(() => columns.find(isWaitingList), [columns])
+
+  /** Les colonnes du tableau proprement dit, celles qui défilent. */
+  const lists = useMemo(() => columns.filter((list) => !isWaitingList(list)), [columns])
 
   /* ----------------------------------------------- Raccourcis de survol --
    * C archive la carte sous le curseur, D la duplique sur place, R réduit ou
@@ -209,14 +222,17 @@ export function BoardView({ board, onOpenCard }: { board: Board; onOpenCard: (id
 
   const baseArrangement = useMemo<Arrangement>(() => {
     const out: Arrangement = {}
-    for (const list of lists) {
+    // `columns` et non `lists` : sans la liste d'attente ici, une carte lâchée
+    // sur le panneau n'aurait aucune colonne d'accueil et reviendrait d'où elle
+    // vient.
+    for (const list of columns) {
       out[list.id] = boardCards
         .filter((card) => card.listId === list.id)
         .sort(byPosition)
         .map((card) => card.id)
     }
     return out
-  }, [lists, boardCards])
+  }, [columns, boardCards])
 
   const arrangement = dragArrangement ?? baseArrangement
   const cardsById = useMemo(
@@ -406,64 +422,80 @@ export function BoardView({ board, onOpenCard }: { board: Board; onOpenCard: (id
         // anciennes positions.
         measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
       >
-        {/* `items-start` : chaque colonne prend la hauteur de son contenu, comme
-            sur Trello. Le fond d'écran, lui, est posé au niveau de l'app entière. */}
-        <div className="flex min-h-0 flex-1 items-start gap-3 overflow-x-auto px-3 pt-3 pb-24">
-          <SortableContext
-            items={lists.map((list) => `${LIST_PREFIX}${list.id}`)}
-            strategy={horizontalListSortingStrategy}
-          >
-            {lists.map((list) => (
-              <ListColumn
-                key={list.id}
-                list={list}
-                cards={(arrangement[list.id] ?? [])
-                  .map((id) => cardsById.get(id))
-                  .filter((card): card is Card => card !== undefined)}
-                labelsById={labelsById}
-                goalsById={goalsById}
-                onOpenCard={onOpenCard}
-                hasWallpaper={Boolean(wallpaper)}
-                peeking={peeked === list.id}
-              />
-            ))}
-          </SortableContext>
-
-          <div className="w-72 shrink-0">
-            {addingList ? (
-              <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-surface-2 p-2">
-                <TextInput
-                  autoFocus
-                  value={listDraft}
-                  placeholder="Nom de la liste…"
-                  onChange={(event) => setListDraft(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') void submitList()
-                    if (event.key === 'Escape') {
-                      setListDraft('')
-                      setAddingList(false)
-                    }
-                  }}
+        {/* Deux zones : le tableau, qui défile, et le panneau d'attente, qui
+            ne défile jamais — ce qui est en attente reste sous les yeux. */}
+        <div className="flex min-h-0 flex-1">
+          {/* `items-start` : chaque colonne prend la hauteur de son contenu, comme
+              sur Trello. Le fond d'écran, lui, est posé au niveau de l'app entière. */}
+          <div className="flex min-h-0 flex-1 items-start gap-3 overflow-x-auto px-3 pt-3 pb-24">
+            <SortableContext
+              items={lists.map((list) => `${LIST_PREFIX}${list.id}`)}
+              strategy={horizontalListSortingStrategy}
+            >
+              {lists.map((list) => (
+                <ListColumn
+                  key={list.id}
+                  list={list}
+                  cards={(arrangement[list.id] ?? [])
+                    .map((id) => cardsById.get(id))
+                    .filter((card): card is Card => card !== undefined)}
+                  labelsById={labelsById}
+                  goalsById={goalsById}
+                  onOpenCard={onOpenCard}
+                  hasWallpaper={Boolean(wallpaper)}
+                  peeking={peeked === list.id}
                 />
-                <div className="flex gap-1.5">
-                  <Button variant="primary" size="sm" onClick={() => void submitList()}>
-                    Ajouter
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={() => setAddingList(false)}>
-                    Annuler
-                  </Button>
+              ))}
+            </SortableContext>
+
+            <div className="w-72 shrink-0">
+              {addingList ? (
+                <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-surface-2 p-2">
+                  <TextInput
+                    autoFocus
+                    value={listDraft}
+                    placeholder="Nom de la liste…"
+                    onChange={(event) => setListDraft(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') void submitList()
+                      if (event.key === 'Escape') {
+                        setListDraft('')
+                        setAddingList(false)
+                      }
+                    }}
+                  />
+                  <div className="flex gap-1.5">
+                    <Button variant="primary" size="sm" onClick={() => void submitList()}>
+                      Ajouter
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => setAddingList(false)}>
+                      Annuler
+                    </Button>
+                  </div>
                 </div>
-              </div>
-            ) : (
-              <Button
-                variant="ghost"
-                className="w-full justify-start border border-dashed border-line bg-surface/70"
-                onClick={() => setAddingList(true)}
-              >
-                + Ajouter une liste
-              </Button>
-            )}
+              ) : (
+                <Button
+                  variant="ghost"
+                  className="w-full justify-start border border-dashed border-line bg-surface/70"
+                  onClick={() => setAddingList(true)}
+                >
+                  + Ajouter une liste
+                </Button>
+              )}
+            </div>
           </div>
+
+          {waitingList ? (
+            <WaitingPanel
+              list={waitingList}
+              cards={(arrangement[waitingList.id] ?? [])
+                .map((id) => cardsById.get(id))
+                .filter((card): card is Card => card !== undefined)}
+              labelsById={labelsById}
+              goalsById={goalsById}
+              onOpenCard={onOpenCard}
+            />
+          ) : null}
         </div>
 
         <DragOverlay dropAnimation={null}>

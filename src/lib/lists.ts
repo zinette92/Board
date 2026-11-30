@@ -14,5 +14,14 @@ export const LIST_TODAY = 'TODAY'
 /** Une carte mise en attente rejoint cette colonne. */
 export const LIST_WAITING = 'WAITING'
 
+/**
+ * Cette liste est-elle WAITING ? Elle ne défile plus avec le tableau : elle
+ * tient le panneau ancré à droite ([[features/board/WaitingPanel.tsx]]).
+ * Reconnue par son nom, comme les sections de la barre du bas.
+ */
+export function isWaitingList(list: { name: string }): boolean {
+  return list.name.trim().toLowerCase() === LIST_WAITING.toLowerCase()
+}
+
 /** Une carte cochée « terminée » y remonte en tête. */
 export const LIST_DONE = 'DONE'
