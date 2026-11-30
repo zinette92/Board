@@ -1,8 +1,32 @@
 import { useMemo, useState } from 'react'
 
 import { Button, Pill, TextInput, cx } from '../../components/ui'
+import { chipStyle } from '../../lib/palette'
 import { useStore } from '../../lib/state'
-import type { Card, ID, List } from '../../lib/types'
+import type { Card, ID, Label, List } from '../../lib/types'
+
+/**
+ * Les étiquettes d'une carte, à côté de son titre. Même dessin que sur le
+ * tableau : deux lignes de résultats qui se ressemblent se distinguent
+ * d'abord par leur couleur — « Weekly Review » ne veut pas dire la même chose
+ * selon qu'il est DIGITAL FOOD ou VCN.
+ */
+function LabelChips({ labels }: { labels: Label[] }) {
+  if (labels.length === 0) return null
+  return (
+    <span className="flex shrink-0 gap-1">
+      {labels.map((label) => (
+        <span
+          key={label.id}
+          className="rounded border px-1.5 py-px text-[10px] leading-tight font-medium"
+          style={chipStyle(label.color)}
+        >
+          {label.name}
+        </span>
+      ))}
+    </span>
+  )
+}
 
 const MAX_CARDS = 12
 const MAX_LISTS = 6
@@ -77,6 +101,14 @@ export function SearchBar({
     () => new Map(store.boards.map((board) => [board.id, board] as const)),
     [store.boards],
   )
+  const labelsById = useMemo(
+    () => new Map(store.labels.map((label) => [label.id, label] as const)),
+    [store.labels],
+  )
+  const labelsOf = (card: Card) =>
+    card.labelIds
+      .map((id) => labelsById.get(id))
+      .filter((label): label is Label => label !== undefined)
 
   const close = () => setOpen(false)
   const showPanel = open && needle.length > 0
@@ -119,6 +151,7 @@ export function SearchBar({
                     >
                       <span className="shrink-0">⧉</span>
                       <span className="min-w-0 flex-1 truncate">{model.title}</span>
+                      <LabelChips labels={labelsOf(model)} />
                     </button>
                     <Button size="sm" variant="primary" onClick={() => void useModel(model)}>
                       Ajouter
@@ -158,6 +191,7 @@ export function SearchBar({
                       >
                         {card.title}
                       </span>
+                      <LabelChips labels={labelsOf(card)} />
                       {card.archivedAt !== null ? <Pill tone="warn">archivée</Pill> : null}
                     </button>
                     {card.archivedAt !== null ? (
