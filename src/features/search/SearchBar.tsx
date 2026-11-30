@@ -7,10 +7,18 @@ import type { Card, ID, List } from '../../lib/types'
 const MAX_CARDS = 12
 const MAX_LISTS = 6
 
+const MAX_MODELS = 8
+
 /**
- * « Parcourir » : la recherche globale de l'en-tête, façon Trello. Elle fouille
- * les cartes ET les listes, actives comme **archivées** — c'est le seul endroit
- * d'où l'on peut retrouver (et restaurer) une carte archivée.
+ * La barre de l'en-tête : elle parcourt, et elle ajoute.
+ *
+ * Elle fouille les cartes ET les listes, actives comme **archivées** — c'est le
+ * seul endroit d'où l'on peut retrouver (et restaurer) une carte archivée.
+ *
+ * Elle sert aussi de rampe de lancement : les cartes MODÈLES qui répondent à la
+ * saisie s'affichent à part, et une touche suffit pour en déposer une copie sur
+ * le tableau. Taper trois lettres devient le chemin le plus court entre « il
+ * faudrait que » et une carte dans TODAY.
  */
 export function SearchBar({
   onOpenCard,
@@ -28,19 +36,42 @@ export function SearchBar({
   const archivedLast = (a: { archivedAt: string | null }, b: { archivedAt: string | null }) =>
     Number(a.archivedAt !== null) - Number(b.archivedAt !== null)
 
+  /** Les listes marquées « modèles » : leurs cartes ne sont pas du travail en cours. */
+  const templateLists = useMemo(
+    () => new Set(store.lists.filter((list) => list.isTemplate).map((list) => list.id)),
+    [store.lists],
+  )
+
   const results = useMemo(() => {
-    if (!needle) return { cards: [] as Card[], lists: [] as List[] }
+    if (!needle) return { cards: [] as Card[], lists: [] as List[], models: [] as Card[] }
     return {
+      // Les modèles ont leur propre section : les répéter ici n'apprendrait rien.
       cards: store.cards
-        .filter((card) => card.title.toLowerCase().includes(needle))
+        .filter((card) => !templateLists.has(card.listId) && card.title.toLowerCase().includes(needle))
         .sort(archivedLast)
         .slice(0, MAX_CARDS),
+      models: store.cards
+        .filter(
+          (card) =>
+            templateLists.has(card.listId) &&
+            card.archivedAt === null &&
+            card.title.toLowerCase().includes(needle),
+        )
+        .slice(0, MAX_MODELS),
       lists: store.lists
         .filter((list) => list.name.toLowerCase().includes(needle))
         .sort(archivedLast)
         .slice(0, MAX_LISTS),
     }
-  }, [store.cards, store.lists, needle])
+  }, [store.cards, store.lists, templateLists, needle])
+
+  /** Déposer une copie du modèle sur le tableau, et l'ouvrir pour la compléter. */
+  const useModel = async (model: Card) => {
+    close()
+    setQuery('')
+    const created = await store.duplicateCard(model.id)
+    if (created) onOpenCard(created.id)
+  }
 
   const boardsById = useMemo(
     () => new Map(store.boards.map((board) => [board.id, board] as const)),
@@ -54,7 +85,7 @@ export function SearchBar({
     <div className="relative min-w-40 max-w-xl flex-1">
       <TextInput
         value={query}
-        placeholder="Parcourir…"
+        placeholder="Parcourir ou ajouter un modèle…"
         className="h-8 py-0"
         onFocus={() => setOpen(true)}
         onChange={(event) => {
@@ -74,7 +105,30 @@ export function SearchBar({
           {/* Voile transparent : un clic hors du panneau le referme. */}
           <div className="fixed inset-0 z-40" onMouseDown={close} />
           <div className="absolute top-9 right-0 left-0 z-50 max-h-96 overflow-y-auto rounded-xl border border-line bg-surface p-2 shadow-xl backdrop-blur-lg">
-            {results.cards.length === 0 && results.lists.length === 0 ? (
+            {results.models.length > 0 ? (
+              <>
+                <p className="px-2 pt-1 pb-1.5 text-xs font-semibold tracking-wide text-muted uppercase">
+                  Modèles
+                </p>
+                {results.models.map((model) => (
+                  <div key={model.id} className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-surface-2"
+                      onClick={() => void useModel(model)}
+                    >
+                      <span className="shrink-0">⧉</span>
+                      <span className="min-w-0 flex-1 truncate">{model.title}</span>
+                    </button>
+                    <Button size="sm" variant="primary" onClick={() => void useModel(model)}>
+                      Ajouter
+                    </Button>
+                  </div>
+                ))}
+              </>
+            ) : null}
+
+            {results.cards.length === 0 && results.lists.length === 0 && results.models.length === 0 ? (
               <p className="px-2 py-3 text-center text-xs text-muted">
                 Aucun résultat pour « {query.trim()} ».
               </p>
