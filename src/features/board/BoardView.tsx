@@ -42,6 +42,7 @@ import {
 import { BoardDock, DOCK_DROP_PREFIX, ensureDockList } from './BoardDock'
 import { CardFace } from './CardTile'
 import { ListColumn } from './ListColumn'
+import { HabitsPanel } from './HabitsPanel'
 import { WaitingPanel } from './WaitingPanel'
 
 /** `list:<id>` pour les colonnes, l'identifiant nu pour les cartes : les deux familles cohabitent dans un même DndContext. */
@@ -425,6 +426,7 @@ export function BoardView({ board, onOpenCard }: { board: Board; onOpenCard: (id
         {/* Deux zones : le tableau, qui défile, et le panneau d'attente, qui
             ne défile jamais — ce qui est en attente reste sous les yeux. */}
         <div className="flex min-h-0 flex-1">
+          <HabitsPanel />
           {/* `items-start` : chaque colonne prend la hauteur de son contenu, comme
               sur Trello. Le fond d'écran, lui, est posé au niveau de l'app entière. */}
           <div className="flex min-h-0 flex-1 items-start gap-3 overflow-x-auto px-3 pt-3 pb-24">

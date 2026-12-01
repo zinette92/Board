@@ -418,6 +418,74 @@ export type Note = {
   updatedAt: string
 }
 
+/** Une étape de routine : ce qu'on fait, et combien de temps ça prend. */
+export type RoutineStep = {
+  id: ID
+  title: string
+  /** Durée en minutes. */
+  minutes: number
+}
+
+/**
+ * Le rythme d'une routine. Quatre formes, parce que « tous les jours », « le
+ * lundi et le jeudi » et « trois fois par semaine » ne se disent pas pareil
+ * et ne se tiennent pas pareil.
+ */
+export type RoutineFrequency =
+  | { kind: 'daily' }
+  /** Des jours précis, 1 = lundi … 7 = dimanche. */
+  | { kind: 'weekdays'; days: number[] }
+  | { kind: 'perWeek'; count: number }
+  | { kind: 'perMonth'; count: number }
+
+/**
+ * Une routine : un titre, une étiquette, des étapes minutées, un rythme.
+ *
+ * Le temps total ne figure pas ici : il se somme depuis les étapes
+ * ([[lib/routines.ts]]), pour qu'aucun total périmé ne traîne en base.
+ */
+export type Routine = {
+  id: ID
+  title: string
+  /** L'étiquette, comme une carte — null si la routine n'en porte pas. */
+  labelId: ID | null
+  steps: RoutineStep[]
+  frequency: RoutineFrequency
+  position: number
+  archivedAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+/** Les deux rayons du panneau de régularité. */
+export type HabitScope = 'daily' | 'long'
+
+/**
+ * Un objectif de régularité : tenir une chose un certain nombre de jours.
+ *
+ * Rien n'est stocké du compteur — ni le nombre de jours tenus, ni la dernière
+ * coche. Seuls le jour de départ et les journées ratées sont en base ; le
+ * reste se recalcule ([[lib/habits.ts]]), et reste donc juste même si l'outil
+ * n'a pas été ouvert depuis un mois.
+ */
+export type Habit = {
+  id: ID
+  title: string
+  /** 'daily' : les trois objectifs du jour. 'long' : la longue traîne. */
+  scope: HabitScope
+  /** Le nombre de jours visé, choisi à la création. */
+  targetDays: number
+  /** Premier jour compté, `YYYY-MM-DD`. */
+  startedOn: string
+  /** Les journées marquées « pas respectée », `YYYY-MM-DD`. */
+  missedDays: string[]
+  position: number
+  /** Rangé — cible atteinte ou objectif abandonné — mais toujours consultable. */
+  archivedAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
 export type Snapshot = {
   boards: Board[]
   lists: List[]
@@ -427,4 +495,6 @@ export type Snapshot = {
   reminders: Reminder[]
   noteCategories: NoteCategory[]
   notes: Note[]
+  habits: Habit[]
+  routines: Routine[]
 }

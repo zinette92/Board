@@ -11,11 +11,14 @@ import type {
   Goal,
   GoalCategory,
   GoalMilestone,
+  Habit,
+  HabitScope,
   ID,
   Label,
   LabelColor,
   List,
   Reminder,
+  Routine,
 } from './types'
 
 export function makeBoard(name: string, emoji = '🗂️', position = POSITION_STEP): Board {
@@ -86,6 +89,51 @@ export function makeCard(boardId: ID, listId: ID, title: string, position: numbe
     createdAt: at,
     updatedAt: at,
     archivedAt: null,
+  }
+}
+
+/**
+ * Une routine neuve : tous les jours, sans étape. Les étapes se posent
+ * ensuite, une à une — personne n'écrit sa routine d'un seul jet.
+ */
+export function makeRoutine(title: string, position: number): Routine {
+  const at = nowIso()
+  return {
+    id: newId(),
+    title: title.trim() || 'Nouvelle routine',
+    labelId: null,
+    steps: [],
+    frequency: { kind: 'daily' },
+    position,
+    archivedAt: null,
+    createdAt: at,
+    updatedAt: at,
+  }
+}
+
+/**
+ * Un objectif de régularité neuf : la série démarre aujourd'hui, et la
+ * journée en cours compte déjà — on ne commence pas à zéro le jour où l'on
+ * s'y met.
+ */
+export function makeHabit(
+  title: string,
+  scope: HabitScope,
+  targetDays: number,
+  position: number,
+): Habit {
+  const at = nowIso()
+  return {
+    id: newId(),
+    title: title.trim() || 'Sans titre',
+    scope,
+    targetDays,
+    startedOn: today(),
+    missedDays: [],
+    position,
+    archivedAt: null,
+    createdAt: at,
+    updatedAt: at,
   }
 }
 

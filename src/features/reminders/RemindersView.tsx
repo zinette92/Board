@@ -13,7 +13,7 @@ import {
   cx,
 } from '../../components/ui'
 import { makeReminder } from '../../lib/create'
-import { addDays, daysBetween, formatDay, formatFullDay, today } from '../../lib/dates'
+import { addDays, addMonths, daysBetween, formatDay, formatFullDay, today } from '../../lib/dates'
 import { notify, permissionState, requestPermission } from '../../lib/notify'
 import type { NotifyPermission } from '../../lib/notify'
 import { CATEGORY_COLORS, chipStyle, resolveLabelColor } from '../../lib/palette'
@@ -580,6 +580,7 @@ function PendingPanel({
   const day = today()
   if (pending.length === 0 && notices.length === 0) return null
 
+
   return (
     <div className="flex flex-col gap-3">
       {pending.length > 0 ? (
@@ -632,6 +633,7 @@ function PendingPanel({
                   >
                     ✓ Valider
                   </Button>
+                  <PostponeButton reminder={item.reminder} />
                 </li>
               )
             })}
@@ -1216,5 +1218,75 @@ function ReminderEditor({
         </div>
       </div>
     </Modal>
+  )
+}
+
+/**
+ * « Reporter » : l'échéance n'était pas la bonne, on la repousse.
+ *
+ * Valider un rappel qu'on n'a pas fait est un mensonge qui se paie plus tard
+ * — « acheter de la crème solaire » validé en novembre ne reviendra jamais.
+ * Reporter déplace la date, et le rappel revient le jour venu.
+ *
+ * Réservé aux rappels **uniques** : un rappel qui se répète revient tout seul
+ * à son rythme, déplacer sa date décalerait toute la série.
+ */
+function PostponeButton({ reminder }: { reminder: Reminder }) {
+  const store = useStore()
+  const [open, setOpen] = useState(false)
+  if (reminder.repeat !== null) return null
+
+  const from = today()
+  const choices: { label: string; day: string }[] = [
+    { label: 'Demain', day: addDays(from, 1) },
+    { label: 'Dans 3 jours', day: addDays(from, 3) },
+    { label: 'La semaine prochaine', day: addDays(from, 7) },
+    { label: 'Le mois prochain', day: addMonths(from, 1) },
+  ]
+
+  const postpone = (day: string) => {
+    setOpen(false)
+    // `notifiedOn` remis à zéro : sans cela, la notification du jour déjà
+    // émise empêcherait celle de la nouvelle date.
+    void store.updateReminder(reminder.id, { startsOn: day, notifiedOn: null })
+  }
+
+  return (
+    <div className="relative">
+      <Button size="sm" title="Repousser ce rappel" onClick={() => setOpen((value) => !value)}>
+        ⏳ Reporter
+      </Button>
+      {open ? (
+        <>
+          <div className="fixed inset-0 z-40" onMouseDown={() => setOpen(false)} />
+          <div className="absolute top-8 right-0 z-50 w-56 rounded-xl border border-line bg-surface p-1.5 shadow-xl">
+            {choices.map((choice) => (
+              <button
+                key={choice.label}
+                type="button"
+                onClick={() => postpone(choice.day)}
+                className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-surface-2"
+              >
+                <span className="min-w-0 flex-1 truncate">{choice.label}</span>
+                <span className="shrink-0 text-xs text-muted">{formatDay(choice.day)}</span>
+              </button>
+            ))}
+            <label className="mt-1 flex flex-col gap-1 border-t border-line px-2 pt-2 pb-1">
+              <span className="text-xs font-semibold tracking-wide text-muted uppercase">
+                Une autre date
+              </span>
+              <input
+                type="date"
+                min={addDays(from, 1)}
+                className="w-full rounded-lg border border-line bg-surface px-2 py-1 text-sm text-ink focus:border-accent focus:outline-none"
+                onChange={(event) => {
+                  if (event.target.value) postpone(event.target.value)
+                }}
+              />
+            </label>
+          </div>
+        </>
+      ) : null}
+    </div>
   )
 }

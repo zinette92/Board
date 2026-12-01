@@ -68,6 +68,8 @@ async function seedOnce(): Promise<Snapshot | null> {
     reminders: [],
     noteCategories: [],
     notes: [],
+    habits: [],
+    routines: [],
   }
 }
 

@@ -28,11 +28,15 @@ import type {
   GoalMilestone,
   GoalStep,
   GoalStatus,
+  Habit,
   ID,
   Label,
   LabelColor,
   List,
   Reminder,
+  Routine,
+  RoutineFrequency,
+  RoutineStep,
   Note,
   NoteCategory,
   Repeat,
@@ -480,6 +484,85 @@ const note = {
   }),
 }
 
+type HabitRow = {
+  id: string
+  title: string
+  scope: string
+  target_days: number
+  started_on: string
+  missed_days: string[]
+  position: number
+  archived_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+const habit = {
+  from: (r: HabitRow): Habit => ({
+    id: r.id,
+    title: r.title,
+    scope: r.scope === 'long' ? 'long' : 'daily',
+    targetDays: r.target_days,
+    startedOn: r.started_on,
+    missedDays: r.missed_days ?? [],
+    position: r.position,
+    archivedAt: r.archived_at,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  }),
+  to: (h: Habit): HabitRow => ({
+    id: h.id,
+    title: h.title,
+    scope: h.scope,
+    target_days: h.targetDays,
+    started_on: h.startedOn,
+    missed_days: h.missedDays,
+    position: h.position,
+    archived_at: h.archivedAt,
+    created_at: h.createdAt,
+    updated_at: h.updatedAt,
+  }),
+}
+
+type RoutineRow = {
+  id: string
+  title: string
+  label_id: string | null
+  steps: RoutineStep[]
+  frequency: RoutineFrequency
+  position: number
+  archived_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+const routine = {
+  from: (r: RoutineRow): Routine => ({
+    id: r.id,
+    title: r.title,
+    labelId: r.label_id,
+    steps: r.steps ?? [],
+    // Une fréquence absente ou écrite par une version antérieure ne doit pas
+    // faire tomber l'affichage : on retombe sur « tous les jours ».
+    frequency: r.frequency?.kind ? r.frequency : { kind: 'daily' },
+    position: r.position,
+    archivedAt: r.archived_at,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  }),
+  to: (x: Routine): RoutineRow => ({
+    id: x.id,
+    title: x.title,
+    label_id: x.labelId,
+    steps: x.steps,
+    frequency: x.frequency,
+    position: x.position,
+    archived_at: x.archivedAt,
+    created_at: x.createdAt,
+    updated_at: x.updatedAt,
+  }),
+}
+
 export const boards = collection<Board, BoardRow>('boards', board)
 export const lists = collection<List, ListRow>('lists', list)
 export const labels = collection<Label, LabelRow>('labels', label)
@@ -490,6 +573,8 @@ export const noteCategories = collection<NoteCategory, NoteCategoryRow>(
   noteCategory,
 )
 export const notes = collection<Note, NoteRow>('notes', note)
+export const habits = collection<Habit, HabitRow>('habits', habit)
+export const routines = collection<Routine, RoutineRow>('routines', routine)
 export const reminders = collection<Reminder, ReminderRow>('reminders', reminder)
 
 /* ========================================================================== */
@@ -641,6 +726,8 @@ export async function loadSnapshot(): Promise<Snapshot> {
     reminderRows,
     noteCategoryRows,
     noteRows,
+    habitRows,
+    routineRows,
   ] = await Promise.all([
     boards.all(),
     lists.all(),
@@ -650,6 +737,8 @@ export async function loadSnapshot(): Promise<Snapshot> {
     reminders.all(),
     noteCategories.all(),
     notes.all(),
+    habits.all(),
+    routines.all(),
   ])
   return {
     boards: boardRows,
@@ -660,6 +749,8 @@ export async function loadSnapshot(): Promise<Snapshot> {
     reminders: reminderRows,
     noteCategories: noteCategoryRows,
     notes: noteRows,
+    habits: habitRows,
+    routines: routineRows,
   }
 }
 

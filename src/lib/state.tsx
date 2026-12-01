@@ -21,7 +21,9 @@ import {
   makeChecklist,
   makeChecklistItem,
   makeGoal,
+  makeHabit,
   makeLabel,
+  makeRoutine,
   makeList,
 } from './create'
 import { addDays, today } from './dates'
@@ -56,7 +58,10 @@ import type {
   GoalCategory,
   GoalKind,
   GoalPeriod,
+  Habit,
+  HabitScope,
   ID,
+  Routine,
   Label,
   List,
   Reminder,
@@ -69,6 +74,8 @@ export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
 const EMPTY: Snapshot = {
   noteCategories: [],
   notes: [],
+  habits: [],
+  routines: [],
   boards: [],
   lists: [],
   cards: [],
@@ -106,6 +113,8 @@ export type Store = {
   reminders: Reminder[]
   noteCategories: NoteCategory[]
   notes: Note[]
+  habits: Habit[]
+  routines: Routine[]
 
   updateBoard: (id: ID, patch: Partial<Board>) => Promise<void>
   deleteBoard: (id: ID) => Promise<void>
@@ -184,6 +193,31 @@ export type Store = {
   /** Supprime la catégorie ; ses notes restent, rangées nulle part. */
   deleteNoteCategory: (id: ID) => Promise<void>
   /** Une note vide, en tête de sa catégorie : le titre et le corps viennent après. */
+  /** Une routine neuve, vide : ses étapes se posent ensuite. */
+  createRoutine: (title: string) => Promise<Routine | undefined>
+  updateRoutine: (id: ID, patch: Partial<Routine>) => Promise<void>
+  deleteRoutine: (id: ID) => Promise<void>
+
+  /**
+   * Un objectif de régularité. La série démarre aujourd'hui ; `scope` dit
+   * dans quel onglet du panneau il se range.
+   */
+  createHabit: (
+    title: string,
+    scope: HabitScope,
+    targetDays: number,
+  ) => Promise<Habit | undefined>
+  updateHabit: (id: ID, patch: Partial<Habit>) => Promise<void>
+  /**
+   * Bascule une journée entre « tenue » et « ratée ». C'est la seule main
+   * portée sur la série : le reste se recalcule ([[lib/habits.ts]]).
+   */
+  toggleHabitDay: (id: ID, day: string) => Promise<void>
+  setHabitArchived: (id: ID, archived: boolean) => Promise<void>
+  /** Repart de zéro aujourd'hui, sans toucher à la cible ni au titre. */
+  restartHabit: (id: ID) => Promise<void>
+  deleteHabit: (id: ID) => Promise<void>
+
   createNote: (categoryId: ID | null) => Promise<Note | undefined>
   updateNote: (id: ID, patch: Partial<Note>) => Promise<void>
   /** Archive ou désarchive : la note est rangée, jamais perdue. */
@@ -964,6 +998,94 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
 
       /* -------------------------------------------------------------- Étiquettes */
+      /* ------------------------------------------------------ Routines */
+      createRoutine: async (title) => {
+        const routine = makeRoutine(
+          title,
+          positionAtEnd(snap().routines.map((item) => item.position)),
+        )
+        await repo.routines.put(routine)
+        apply({ routines: upsert(snap().routines, [routine]) })
+        return routine
+      },
+
+      updateRoutine: async (id, patch) => {
+        const routine = snap().routines.find((item) => item.id === id)
+        if (!routine) return
+        const next = { ...routine, ...patch, updatedAt: nowIso() }
+        await repo.routines.put(next)
+        apply({ routines: upsert(snap().routines, [next]) })
+      },
+
+      deleteRoutine: async (id) => {
+        await repo.routines.remove(id)
+        apply({ routines: snap().routines.filter((item) => item.id !== id) })
+      },
+
+      /* ---------------------------------------------------- Régularité */
+      createHabit: async (title, scope, targetDays) => {
+        const habit = makeHabit(
+          title,
+          scope,
+          targetDays,
+          positionAtEnd(
+            snap()
+              .habits.filter((item) => item.scope === scope)
+              .map((item) => item.position),
+          ),
+        )
+        await repo.habits.put(habit)
+        apply({ habits: upsert(snap().habits, [habit]) })
+        return habit
+      },
+
+      updateHabit: async (id, patch) => {
+        const habit = snap().habits.find((item) => item.id === id)
+        if (!habit) return
+        const next = { ...habit, ...patch, updatedAt: nowIso() }
+        await repo.habits.put(next)
+        apply({ habits: upsert(snap().habits, [next]) })
+      },
+
+      toggleHabitDay: async (id, day) => {
+        const habit = snap().habits.find((item) => item.id === id)
+        if (!habit) return
+        const missed = habit.missedDays.includes(day)
+          ? habit.missedDays.filter((item) => item !== day)
+          : [...habit.missedDays, day].sort()
+        const next = { ...habit, missedDays: missed, updatedAt: nowIso() }
+        await repo.habits.put(next)
+        apply({ habits: upsert(snap().habits, [next]) })
+      },
+
+      setHabitArchived: async (id, archived) => {
+        const habit = snap().habits.find((item) => item.id === id)
+        if (!habit) return
+        const next = { ...habit, archivedAt: archived ? nowIso() : null, updatedAt: nowIso() }
+        await repo.habits.put(next)
+        apply({ habits: upsert(snap().habits, [next]) })
+      },
+
+      restartHabit: async (id) => {
+        const habit = snap().habits.find((item) => item.id === id)
+        if (!habit) return
+        // Les échecs passés ne servent plus à rien : la série repart propre.
+        const next = {
+          ...habit,
+          startedOn: today(),
+          missedDays: [],
+          archivedAt: null,
+          updatedAt: nowIso(),
+        }
+        await repo.habits.put(next)
+        apply({ habits: upsert(snap().habits, [next]) })
+      },
+
+      deleteHabit: async (id) => {
+        await repo.habits.remove(id)
+        apply({ habits: snap().habits.filter((item) => item.id !== id) })
+      },
+
       /* ---------------------------------------------------------------- Notes */
       createNoteCategory: async (name, color) => {
         const category: NoteCategory = {
@@ -1290,6 +1412,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         snapRef.current = {
           noteCategories: [],
           notes: [],
+          habits: [],
+          routines: [],
           boards: [board],
           lists: seedLists,
           cards: [],
