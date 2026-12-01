@@ -150,6 +150,8 @@ type ReminderRow = {
   lead_days: number
   active: boolean
   done_on: string[]
+  skip_on: string[]
+  extra_on: string[]
   notified_on: string | null
   created_at: string
   updated_at: string
@@ -366,6 +368,8 @@ const reminder = {
     leadDays: r.lead_days,
     active: r.active,
     doneOn: r.done_on ?? [],
+    skipOn: r.skip_on ?? [],
+    extraOn: r.extra_on ?? [],
     notifiedOn: r.notified_on,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
@@ -382,6 +386,8 @@ const reminder = {
     lead_days: x.leadDays,
     active: x.active,
     done_on: x.doneOn,
+    skip_on: x.skipOn,
+    extra_on: x.extraOn,
     notified_on: x.notifiedOn,
     created_at: x.createdAt,
     updated_at: x.updatedAt,

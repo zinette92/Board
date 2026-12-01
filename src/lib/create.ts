@@ -199,6 +199,8 @@ export function makeReminder(title = ''): Reminder {
     leadDays: 0,
     active: true,
     doneOn: [],
+    skipOn: [],
+    extraOn: [],
     notifiedOn: null,
     createdAt: at,
     updatedAt: at,

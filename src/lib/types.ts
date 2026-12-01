@@ -382,6 +382,18 @@ export type Reminder = {
    * le fait pas disparaître quand mardi arrive. Élaguée au-delà d'un an.
    */
   doneOn: string[]
+  /**
+   * Occurrences retirées de la série, `YYYY-MM-DD` : reportées ailleurs, ou
+   * simplement passées à la trappe. Ce n'est PAS une validation — rien n'a
+   * été fait ce jour-là, l'échéance a seulement déménagé.
+   */
+  skipOn: string[]
+  /**
+   * Occurrences ajoutées à la série, `YYYY-MM-DD` : les dates d'arrivée des
+   * reports. Un rappel annuel reporté au mois prochain garde son rythme
+   * annuel ET réapparaît le mois prochain.
+   */
+  extraOn: string[]
   /** Dernier jour où une notification a été émise, pour ne pas la répéter. */
   notifiedOn: string | null
   createdAt: string

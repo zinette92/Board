@@ -73,6 +73,19 @@ export function describeRepeat(repeat: Repeat | null): string {
  * rapide que de reconstruire des `Date`.
  */
 export function occurrencesBetween(reminder: Reminder, from: string, to: string): string[] {
+  const natural = naturalOccurrences(reminder, from, to)
+  // Les reports : l'occurrence d'origine sort de la série, celle d'arrivée y
+  // entre. Le filtre passe APRÈS l'ajout, pour qu'un report de report marche.
+  const all = new Set(natural)
+  for (const day of reminder.extraOn) {
+    if (day >= from && day <= to) all.add(day)
+  }
+  for (const day of reminder.skipOn) all.delete(day)
+  return [...all].sort()
+}
+
+/** Les occurrences du rythme seul, sans les reports. */
+function naturalOccurrences(reminder: Reminder, from: string, to: string): string[] {
   const out: string[] = []
   if (!reminder.active || from > to) return out
   const start = reminder.startsOn
@@ -105,16 +118,31 @@ export function occurrencesBetween(reminder: Reminder, from: string, to: string)
 /** Première occurrence à partir de `from` (incluse), ou null s'il n'y en a plus. */
 export function nextOccurrence(reminder: Reminder, from = todayDay()): string | null {
   if (!reminder.active) return null
-  const start = reminder.startsOn
+  // La date d'arrivée d'un report compte comme une occurrence à part entière.
+  const postponed = reminder.extraOn
+    .filter((day) => day >= from && !reminder.skipOn.includes(day))
+    .sort()[0]
+  const natural = naturalNext(reminder, from)
+  if (natural === null) return postponed ?? null
+  if (postponed === undefined) return natural
+  return postponed < natural ? postponed : natural
+}
 
-  if (reminder.repeat === null) return start >= from ? start : null
+/** La prochaine occurrence du rythme seul, les reportées passées. */
+function naturalNext(reminder: Reminder, from: string): string | null {
+  const start = reminder.startsOn
+  const skipped = new Set(reminder.skipOn)
+
+  if (reminder.repeat === null) {
+    return start >= from && !skipped.has(start) ? start : null
+  }
 
   if (reminder.repeat.kind === 'weekdays') {
     const days = new Set(reminder.repeat.days)
     if (days.size === 0) return null
     let cursor = from > start ? from : start
     for (let guard = 0; guard < 400; guard += 1) {
-      if (days.has(parseDay(cursor).getDay())) return cursor
+      if (days.has(parseDay(cursor).getDay()) && !skipped.has(cursor)) return cursor
       cursor = addDays(cursor, 1)
     }
     return null
@@ -122,10 +150,33 @@ export function nextOccurrence(reminder: Reminder, from = todayDay()): string | 
 
   let cursor = start
   for (let guard = 0; guard < 2000; guard += 1) {
-    if (cursor >= from) return cursor
+    if (cursor >= from && !skipped.has(cursor)) return cursor
     cursor = advance(cursor, reminder.repeat.interval, reminder.repeat.unit)
   }
   return null
+}
+
+/**
+ * Reporte une occurrence à une autre date, sans toucher au rythme.
+ *
+ * Un rappel unique déménage simplement. Un rappel qui se répète garde sa
+ * série : l'échéance du jour en sort, une échéance ponctuelle entre à la
+ * date choisie. Les listes sont élaguées comme `doneOn`.
+ */
+export function postponePatch(
+  reminder: Reminder,
+  on: string,
+  to: string,
+  today = todayDay(),
+): Partial<Reminder> {
+  if (reminder.repeat === null) return { startsOn: to, notifiedOn: null }
+  const floor = addDays(today, -400)
+  const keep = (days: string[]) => days.filter((day) => day >= floor)
+  return {
+    skipOn: [...new Set([...keep(reminder.skipOn), on])].sort(),
+    extraOn: [...new Set([...keep(reminder.extraOn).filter((day) => day !== on), to])].sort(),
+    notifiedOn: null,
+  }
 }
 
 export function isValidated(reminder: Reminder, on: string): boolean {

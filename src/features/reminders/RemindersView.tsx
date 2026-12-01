@@ -28,6 +28,7 @@ import {
   nextOccurrence,
   occurrencesBetween,
   pendingOccurrences,
+  postponePatch,
 } from '../../lib/reminders'
 import { useStore } from '../../lib/state'
 import { GOAL_CATEGORIES, GOAL_CATEGORY_LABELS, RECURRENCE_UNITS } from '../../lib/types'
@@ -633,7 +634,7 @@ function PendingPanel({
                   >
                     ✓ Valider
                   </Button>
-                  <PostponeButton reminder={item.reminder} />
+                  <PostponeButton reminder={item.reminder} on={item.on} />
                 </li>
               )
             })}
@@ -1228,14 +1229,13 @@ function ReminderEditor({
  * — « acheter de la crème solaire » validé en novembre ne reviendra jamais.
  * Reporter déplace la date, et le rappel revient le jour venu.
  *
- * Réservé aux rappels **uniques** : un rappel qui se répète revient tout seul
- * à son rythme, déplacer sa date décalerait toute la série.
+ * Un rappel unique déménage. Un rappel qui se répète garde son rythme : cette
+ * échéance-là sort de la série, et une échéance ponctuelle s'ajoute à la date
+ * choisie — « Buy sunscreen » tous les ans, mais pas en décembre.
  */
-function PostponeButton({ reminder }: { reminder: Reminder }) {
+function PostponeButton({ reminder, on }: { reminder: Reminder; on: string }) {
   const store = useStore()
   const [open, setOpen] = useState(false)
-  if (reminder.repeat !== null) return null
-
   const from = today()
   const choices: { label: string; day: string }[] = [
     { label: 'Demain', day: addDays(from, 1) },
@@ -1246,9 +1246,9 @@ function PostponeButton({ reminder }: { reminder: Reminder }) {
 
   const postpone = (day: string) => {
     setOpen(false)
-    // `notifiedOn` remis à zéro : sans cela, la notification du jour déjà
-    // émise empêcherait celle de la nouvelle date.
-    void store.updateReminder(reminder.id, { startsOn: day, notifiedOn: null })
+    // `notifiedOn` est remis à zéro dans le correctif : sans cela, la
+    // notification du jour déjà émise empêcherait celle de la nouvelle date.
+    void store.updateReminder(reminder.id, postponePatch(reminder, on, day))
   }
 
   return (
