@@ -1,17 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useDroppable } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 
-import { Button, IconButton, OverdueBadge, Pill, TextArea, cx } from '../../components/ui'
+import { Button, Pill, TextArea, cx } from '../../components/ui'
 import { today } from '../../lib/dates'
 import { isSeparator } from '../../lib/separator'
 import { useStore } from '../../lib/state'
 import type { Card, Goal, ID, Label, List } from '../../lib/types'
 import { CardTile, SeparatorTile } from './CardTile'
 import { LabelGrid } from './LabelGrid'
-
-/** Panneau replié ou non : un choix d'affichage, gardé sur la machine. */
-const FOLD_KEY = 'waiting-panel-folded'
 
 /**
  * WAITING, à droite et à demeure.
@@ -40,24 +37,9 @@ export function WaitingPanel({
   onOpenCard: (cardId: ID) => void
 }) {
   const store = useStore()
-  const [folded, setFolded] = useState(() => {
-    try {
-      return localStorage.getItem(FOLD_KEY) === '1'
-    } catch {
-      return false
-    }
-  })
   const [composing, setComposing] = useState(false)
   const [draft, setDraft] = useState('')
   const [picking, setPicking] = useState<string | null>(null)
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(FOLD_KEY, folded ? '1' : '0')
-    } catch {
-      /* Navigation privée, stockage refusé : le pli vit le temps de la session. */
-    }
-  }, [folded])
 
   // Même zone de dépôt que n'importe quelle colonne : le tableau ne sait pas
   // que celle-ci s'affiche autrement.
@@ -72,33 +54,6 @@ export function WaitingPanel({
   const due = real.filter(
     (card) => card.waiting && card.waitingUntil !== null && card.waitingUntil <= day,
   ).length
-
-  if (folded) {
-    return (
-      <aside
-        ref={setDropRef}
-        data-list-id={list.id}
-        className={cx(
-          'mt-3 mr-3 flex w-11 shrink-0 cursor-pointer flex-col items-center gap-2 self-start rounded-xl border py-2',
-          isOver ? 'border-accent' : 'border-line',
-          'bg-surface-2/85 backdrop-blur-sm',
-        )}
-        onClick={() => setFolded(false)}
-        title="Rouvrir le panneau En attente"
-      >
-        <span aria-hidden className="text-xs text-muted">
-          ↔
-        </span>
-        <span className="font-display text-sm font-bold [writing-mode:vertical-rl]">
-          EN ATTENTE
-        </span>
-        <span className="text-xs font-medium text-muted tabular-nums [writing-mode:vertical-rl]">
-          {real.length}
-        </span>
-        {due > 0 ? <OverdueBadge title={`${due} relance${due > 1 ? 's' : ''} à faire`} /> : null}
-      </aside>
-    )
-  }
 
   const create = async (title: string, labelId?: ID) => {
     const created = await store.createCard(list.boardId, list.id, title, labelId)
@@ -123,7 +78,6 @@ export function WaitingPanel({
 
   return (
     <aside
-      data-list-id={list.id}
       className={cx(
         'flex min-h-0 w-80 shrink-0 flex-col border-l bg-surface-2/85 backdrop-blur-sm',
         isOver ? 'border-accent' : 'border-line',
@@ -136,14 +90,9 @@ export function WaitingPanel({
             📣 {due} à relancer
           </Pill>
         ) : null}
+        {/* Aucun bouton de pli : le panneau est ancré, ce qui attend reste
+            sous les yeux — c'est toute sa raison d'être. */}
         <span className="ml-auto text-xs text-muted tabular-nums">{real.length}</span>
-        <IconButton
-          label="Replier le panneau"
-          className="text-[10px]"
-          onClick={() => setFolded(true)}
-        >
-          ⇥⇤
-        </IconButton>
       </header>
 
       <div ref={setDropRef} className="min-h-0 flex-1 overflow-y-auto px-2 py-2">

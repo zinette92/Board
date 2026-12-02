@@ -168,8 +168,9 @@ export function BoardView({ board, onOpenCard }: { board: Board; onOpenCard: (id
   }, [lists, focusList])
 
   /* ----------------------------------------------- Raccourcis de survol --
-   * C archive la carte sous le curseur, D la duplique sur place, R réduit ou
-   * rouvre la liste survolée.
+   * C archive la carte sous le curseur, D la duplique sur place. (R réduisait
+   * la liste survolée : plus aucune colonne ne se réduit, les deux panneaux
+   * sont ancrés et le milieu doit rester habité.)
    *
    * Le survol est résolu à la frappe par elementFromPoint sur la dernière
    * position connue de la souris : aucun état React, aucun re-rendu, et cela
@@ -196,7 +197,7 @@ export function BoardView({ board, onOpenCard }: { board: Board; onOpenCard: (id
     const onKey = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return
       const key = event.key.toLowerCase()
-      if (key !== 'c' && key !== 'd' && key !== 'r') return
+      if (key !== 'c' && key !== 'd') return
       // Jamais pendant une saisie : le raccourci mangerait la lettre tapée.
       const target = event.target as HTMLElement | null
       if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
@@ -204,15 +205,6 @@ export function BoardView({ board, onOpenCard }: { board: Board; onOpenCard: (id
       const at = document.elementFromPoint(mouse.current.x, mouse.current.y)
       if (!at) return
       const cardEl = at.closest('[data-card-id]')
-      const listEl = at.closest('[data-list-id]')
-
-      if (key === 'r' && listEl) {
-        const id = listEl.getAttribute('data-list-id') as ID
-        const list = lists.find((item) => item.id === id)
-        if (list) void store.updateList(id, { collapsed: !list.collapsed })
-        event.preventDefault()
-        return
-      }
       if (!cardEl) return
       const id = cardEl.getAttribute('data-card-id') as ID
       if (key === 'c') void store.updateCard(id, { archivedAt: nowIso() })
@@ -226,7 +218,7 @@ export function BoardView({ board, onOpenCard }: { board: Board; onOpenCard: (id
       window.removeEventListener('mousemove', onMove)
       window.removeEventListener('keydown', onKey)
     }
-  }, [store, lists, board.id])
+  }, [store, board.id])
 
   const labelsById = useMemo(
     () => new Map(store.labels.map((label) => [label.id, label] as const)),

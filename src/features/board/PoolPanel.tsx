@@ -4,20 +4,21 @@ import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 
 import {
   Button,
+  ConfirmButton,
   IconButton,
   InlineEdit,
   TextArea,
   TextInput,
   cx,
 } from '../../components/ui'
+import { nowIso } from '../../lib/id'
 import { isSeparator } from '../../lib/separator'
 import { useStore } from '../../lib/state'
 import type { Card, Goal, ID, Label, List } from '../../lib/types'
 import { CardTile, SeparatorTile } from './CardTile'
 import { LabelGrid } from './LabelGrid'
 
-/** Panneau replié ou non, et onglet ouvert : des choix d'affichage, gardés sur la machine. */
-const FOLD_KEY = 'pool-panel-folded'
+/** L'onglet ouvert : un choix d'affichage, gardé sur la machine. */
 const TAB_KEY = 'pool-panel-tab'
 
 /**
@@ -52,13 +53,6 @@ export function PoolPanel({
   onOpenCard: (cardId: ID) => void
 }) {
   const store = useStore()
-  const [folded, setFolded] = useState(() => {
-    try {
-      return localStorage.getItem(FOLD_KEY) === '1'
-    } catch {
-      return false
-    }
-  })
   /** Onglet voulu. La liste a pu disparaître : c'est `active` qui tranche. */
   const [wanted, setWanted] = useState<string | null>(() => {
     try {
@@ -72,14 +66,8 @@ export function PoolPanel({
   const [picking, setPicking] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [listDraft, setListDraft] = useState('')
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(FOLD_KEY, folded ? '1' : '0')
-    } catch {
-      /* Navigation privée, stockage refusé : le pli vit le temps de la session. */
-    }
-  }, [folded])
+  /** Menu contextuel d'un onglet : quelle liste, et où a eu lieu le clic droit. */
+  const [menu, setMenu] = useState<{ listId: ID; x: number; y: number } | null>(null)
 
   const active = lists.find((list) => list.id === wanted) ?? lists[0]
 
@@ -103,7 +91,8 @@ export function PoolPanel({
 
   const cards = active ? cardsOf(active.id) : []
   const countOf = (list: List) => cardsOf(list.id).filter((card) => !isSeparator(card.title)).length
-  const total = lists.reduce((sum, list) => sum + countOf(list), 0)
+  /** La liste visée par le clic droit — elle a pu être supprimée entre-temps. */
+  const menuList = menu ? lists.find((list) => list.id === menu.listId) : undefined
 
   const openTab = (list: List) => {
     setWanted(list.id)
@@ -149,31 +138,6 @@ export function PoolPanel({
     if (created) setWanted(created.id)
   }
 
-  if (folded) {
-    return (
-      <aside
-        ref={setDropRef}
-        className={cx(
-          'mt-3 ml-3 flex w-11 shrink-0 cursor-pointer flex-col items-center gap-2 self-start rounded-xl border py-2',
-          isOver ? 'border-accent' : 'border-line',
-          'bg-surface-2/85 backdrop-blur-sm',
-        )}
-        onClick={() => setFolded(false)}
-        title="Rouvrir la réserve"
-      >
-        <span aria-hidden className="text-xs text-muted">
-          ↔
-        </span>
-        <span className="font-display max-h-64 overflow-hidden text-sm font-bold text-ellipsis whitespace-nowrap [writing-mode:vertical-rl]">
-          {active?.name ?? 'RÉSERVE'}
-        </span>
-        <span className="text-xs font-medium text-muted tabular-nums [writing-mode:vertical-rl]">
-          {total}
-        </span>
-      </aside>
-    )
-  }
-
   return (
     <aside
       className={cx(
@@ -192,21 +156,16 @@ export function PoolPanel({
         ) : (
           <span className="font-display flex-1 text-sm font-bold tracking-wide">RÉSERVE</span>
         )}
-        {/* Le même compte que l'onglet : les séparateurs ne sont pas des tâches. */}
+        {/* Le même compte que l'onglet : les séparateurs ne sont pas des tâches.
+            Aucun bouton de pli : la réserve est ancrée, elle ne se referme pas. */}
         <span className="text-xs text-muted tabular-nums">
           {active ? countOf(active) : 0}
         </span>
-        <IconButton
-          label="Replier le panneau"
-          className="text-[10px]"
-          onClick={() => setFolded(true)}
-        >
-          ⇥⇤
-        </IconButton>
       </header>
 
       {/* Un onglet par liste de réserve. Survolé par une carte en cours de
-          glissement, il s'ouvre : on voit où la carte va tomber. */}
+          glissement, il s'ouvre : on voit où la carte va tomber. Clic droit :
+          les actions de la liste, archivage et suppression compris. */}
       <div className="flex flex-wrap items-center gap-1 border-b border-line px-2 py-1.5">
         {lists.map((list) => (
           <PoolTab
@@ -215,6 +174,7 @@ export function PoolPanel({
             active={active?.id === list.id}
             count={countOf(list)}
             onPick={() => openTab(list)}
+            onMenu={(x, y) => setMenu({ listId: list.id, x, y })}
           />
         ))}
         <IconButton
@@ -350,7 +310,99 @@ export function PoolPanel({
           )}
         </div>
       ) : null}
+
+      {menuList && menu ? (
+        <TabMenu
+          list={menuList}
+          count={countOf(menuList)}
+          x={menu.x}
+          y={menu.y}
+          onClose={() => setMenu(null)}
+        />
+      ) : null}
     </aside>
+  )
+}
+
+/**
+ * Les actions d'une liste de réserve, au clic droit sur son onglet.
+ *
+ * Deux sorties, et la distance qui les sépare est voulue : **archiver** range
+ * la liste sans rien perdre — les cartes restent dans la recherche et
+ * l'archive —, **supprimer** efface la liste ET ses tâches, sans retour. Le
+ * nombre de tâches est écrit sur le bouton : c'est ce qu'on s'apprête à
+ * perdre.
+ */
+function TabMenu({
+  list,
+  count,
+  x,
+  y,
+  onClose,
+}: {
+  list: List
+  count: number
+  x: number
+  y: number
+  onClose: () => void
+}) {
+  const store = useStore()
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  return (
+    <>
+      {/* Voile transparent : un clic hors du menu le referme. */}
+      <div className="fixed inset-0 z-40" onMouseDown={onClose} onContextMenu={onClose} />
+      <div
+        className="fixed z-50 w-60 rounded-xl border border-line bg-surface p-3 shadow-xl"
+        // Collé au curseur, puis ramené dans l'écran s'il déborde en bas.
+        style={{ left: x, top: Math.min(y, Math.max(8, window.innerHeight - 170)) }}
+      >
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <span className="min-w-0 truncate text-xs font-semibold text-muted">
+            Liste « {list.name} »
+          </span>
+          <IconButton label="Fermer" onClick={onClose}>
+            ✕
+          </IconButton>
+        </div>
+
+        <ConfirmButton
+          className="w-full"
+          confirmLabel="Confirmer l'archivage"
+          onConfirm={() => {
+            onClose()
+            void store.updateList(list.id, { archivedAt: nowIso() })
+          }}
+        >
+          Archiver cette liste
+        </ConfirmButton>
+
+        <div className="my-2 border-t border-line" />
+
+        <ConfirmButton
+          className="w-full"
+          confirmLabel={`Supprimer ${count} tâche${count > 1 ? 's' : ''} — définitif`}
+          onConfirm={() => {
+            onClose()
+            void store.deleteList(list.id)
+          }}
+        >
+          Supprimer la liste
+        </ConfirmButton>
+        <p className="mt-1.5 px-1 text-[11px] leading-snug text-muted">
+          La suppression emporte les {count} tâche{count > 1 ? 's' : ''} de la liste, sans retour.
+          L'archivage, lui, les garde.
+        </p>
+      </div>
+    </>
   )
 }
 
@@ -366,11 +418,14 @@ function PoolTab({
   active,
   count,
   onPick,
+  onMenu,
 }: {
   list: List
   active: boolean
   count: number
   onPick: () => void
+  /** Clic droit : les actions de la liste, à l'endroit du clic. */
+  onMenu: (x: number, y: number) => void
 }) {
   const { setNodeRef, isOver } = useDroppable({
     id: `list:${list.id}`,
@@ -389,6 +444,10 @@ function PoolTab({
       ref={setNodeRef}
       type="button"
       onClick={onPick}
+      onContextMenu={(event) => {
+        event.preventDefault()
+        onMenu(event.clientX, event.clientY)
+      }}
       className={cx(
         'rounded-lg px-2 py-1 text-xs font-semibold transition-colors',
         active

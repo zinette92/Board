@@ -89,7 +89,9 @@ export function ListColumn({
   // triable (glisser) et accepte le dépôt de cartes. Survolée par une carte en
   // cours de glissement, elle s'ouvre le temps du geste (`peeking`) et se
   // comporte alors exactement comme une colonne ordinaire.
-  if (list.collapsed && !peeking) {
+  // `!focus` : la colonne du milieu ne se réduit jamais, même si un vieil état
+  // `collapsed` traîne en base — l'écran n'aurait plus de centre.
+  if (list.collapsed && !peeking && !focus) {
     return (
       <section
         ref={(node) => {
