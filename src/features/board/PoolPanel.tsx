@@ -389,7 +389,11 @@ function TabMenu({
 
         <ConfirmButton
           className="w-full"
-          confirmLabel={`Supprimer ${count} tâche${count > 1 ? 's' : ''} — définitif`}
+          confirmLabel={
+            count === 0
+              ? 'Confirmer la suppression'
+              : `Supprimer ${count} tâche${count > 1 ? 's' : ''} — définitif`
+          }
           onConfirm={() => {
             onClose()
             void store.deleteList(list.id)
@@ -398,8 +402,9 @@ function TabMenu({
           Supprimer la liste
         </ConfirmButton>
         <p className="mt-1.5 px-1 text-[11px] leading-snug text-muted">
-          La suppression emporte les {count} tâche{count > 1 ? 's' : ''} de la liste, sans retour.
-          L'archivage, lui, les garde.
+          {count === 0
+            ? 'La liste est vide : il n’y a rien à perdre.'
+            : `La suppression emporte les ${count} tâche${count > 1 ? 's' : ''} de la liste, sans retour. L’archivage, lui, les garde.`}
         </p>
       </div>
     </>
