@@ -24,6 +24,7 @@ import {
   today,
 } from '../../lib/dates'
 import { DatePicker } from '../../components/DatePicker'
+import { HabitsPanel } from '../board/HabitsPanel'
 import { makeMilestone } from '../../lib/create'
 import {
   MILESTONE_LABELS,
@@ -193,202 +194,208 @@ export function GoalsView({
   }
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-3 pb-6">
-      <div
-        className={cx(
-          'mx-auto flex w-full max-w-7xl flex-col gap-4',
-          // Panneau en verre par-dessus la photo : la colonne reste centrée,
-          // le fond d'écran demeure visible de chaque côté.
-          // Panneau OPAQUE aux couleurs du thème — même rendu qu'en plein écran,
-          // posé sur la photo. Le verre sombre a été essayé et refusé.
-          hasWallpaper && 'rounded-2xl border border-line bg-bg p-4 shadow-lg',
-        )}
-      >
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="mr-auto text-lg font-semibold">Objectifs SMART</h2>
-          {store.goals.some((goal) => goal.status === 'archived') ? (
-            <Button
-              size="sm"
-              variant={showArchived ? 'primary' : 'ghost'}
-              onClick={() => setShowArchived(!showArchived)}
-            >
-              Archivés
-            </Button>
-          ) : null}
-          <div className="flex rounded-lg border border-line p-0.5">
-            {GOAL_PERIODS.map((value) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => setPeriod(value)}
-                className={cx(
-                  'rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
-                  period === value ? 'bg-accent text-accent-ink' : 'text-muted hover:text-ink',
-                )}
+    <div className="flex min-h-0 flex-1">
+      {/* La régularité a quitté le tableau pour cette page : une série de
+          jours tenus EST un objectif, et le tableau doit rester le focus du
+          jour ([[features/board/BoardView.tsx]]). */}
+      <HabitsPanel />
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-3 pb-6">
+        <div
+          className={cx(
+            'mx-auto flex w-full max-w-7xl flex-col gap-4',
+            // Panneau en verre par-dessus la photo : la colonne reste centrée,
+            // le fond d'écran demeure visible de chaque côté.
+            // Panneau OPAQUE aux couleurs du thème — même rendu qu'en plein écran,
+            // posé sur la photo. Le verre sombre a été essayé et refusé.
+            hasWallpaper && 'rounded-2xl border border-line bg-bg p-4 shadow-lg',
+          )}
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="mr-auto text-lg font-semibold">Objectifs SMART</h2>
+            {store.goals.some((goal) => goal.status === 'archived') ? (
+              <Button
+                size="sm"
+                variant={showArchived ? 'primary' : 'ghost'}
+                onClick={() => setShowArchived(!showArchived)}
               >
-                {GOAL_PERIOD_LABELS[value]}
+                Archivés
+              </Button>
+            ) : null}
+            <div className="flex rounded-lg border border-line p-0.5">
+              {GOAL_PERIODS.map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setPeriod(value)}
+                  className={cx(
+                    'rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+                    period === value ? 'bg-accent text-accent-ink' : 'text-muted hover:text-ink',
+                  )}
+                >
+                  {GOAL_PERIOD_LABELS[value]}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-display text-base font-bold text-accent">
+              {formatRange(window.from, window.to)}
+            </span>
+            {offset !== 0 ? (
+              <>
+                <Pill tone={offset < 0 ? 'muted' : 'accent'}>
+                  {offset < 0 ? 'période passée' : 'à venir'}
+                </Pill>
+                <Button size="sm" variant="ghost" onClick={() => setOffset(0)}>
+                  Revenir à aujourd'hui
+                </Button>
+              </>
+            ) : null}
+          </div>
+
+          <div className="grid items-start gap-4 md:grid-cols-3">
+            {GOAL_CATEGORIES.map((category) => {
+            const sectionGoals = byCategory.get(category) ?? []
+            const activeCount = sectionGoals.filter((goal) => goal.status !== 'archived').length
+            return (
+              <section
+                key={category}
+                className={cx(
+                  'flex flex-col gap-2 rounded-xl outline-offset-4 transition-all',
+                  // Pendant un glissement, chaque domaine annonce la couleur :
+                  // pointillés accent = dépôt possible, estompé = complet.
+                  draggingId && canReceive(category) && 'outline-2 outline-dashed outline-accent/50',
+                  draggingId && !canReceive(category) && 'opacity-40',
+                  draggingId && hoverCat === category && canReceive(category) && 'bg-accent/5',
+                )}
+                // Déposer sur la section (hors carte) = envoyer en fin de domaine.
+                onDragOver={(event) => {
+                  if (!(draggingId ?? draggingGoalId) || !canReceive(category)) return
+                  event.preventDefault()
+                  event.dataTransfer.dropEffect = 'move'
+                  if (hoverCat !== category) setHoverCat(category)
+                }}
+                onDragLeave={(event) => {
+                  if (event.currentTarget.contains(event.relatedTarget as Node | null)) return
+                  setHoverCat((current) => (current === category ? null : current))
+                }}
+                onDrop={(event) => {
+                  event.preventDefault()
+                  dropGoal(category, null)
+                }}
+              >
+                <div className="flex items-center gap-2">
+                  <span
+                    aria-hidden
+                    className="size-2.5 rounded-full"
+                    style={{ backgroundColor: CATEGORY_COLORS[category] }}
+                  />
+                  <h3 className="font-display text-sm font-bold">
+                    {GOAL_CATEGORY_LABELS[category]}
+                  </h3>
+                  <span className="text-xs text-muted tabular-nums">{activeCount}/3</span>
+                  {activeCount < 3 ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="ml-auto"
+                      onClick={() => setChoosing(category)}
+                    >
+                      + Objectif
+                    </Button>
+                  ) : null}
+                </div>
+                {sectionGoals.length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-line p-4 text-center text-xs text-muted">
+                    Aucun objectif {GOAL_PERIOD_LABELS[period].toLowerCase()} en{' '}
+                    {GOAL_CATEGORY_LABELS[category]}.
+                  </p>
+                ) : (
+                  sectionGoals.map((goal) => (
+                    <GoalRow
+                      key={goal.id}
+                      goal={goal}
+                      cards={cards}
+                      onEdit={() => setEditing(goal.id)}
+                      onMenu={(x, y) => setMenu({ goalId: goal.id, x, y })}
+                      onDropBefore={() => dropGoal(category, goal)}
+                      canDrop={() => canReceive(category)}
+                      dragging={draggingId === goal.id}
+                      onDragChange={(id) => {
+                        draggingGoalId = id
+                        setDraggingId(id)
+                        if (id === null) setHoverCat(null)
+                      }}
+                      onOpenCard={onOpenCard}
+                    />
+                  ))
+                )}
+              </section>
+            )
+            })}
+          </div>
+
+          {/* Le feuilletage vit en bas, discret : ‹ position dans l'année ›. */}
+          <div className="flex items-center justify-center gap-2 pt-1">
+            <button
+              type="button"
+              aria-label="Période précédente"
+              onClick={() => setOffset(offset - 1)}
+              className="px-1 text-sm text-muted transition-colors hover:text-ink"
+            >
+              ‹
+            </button>
+            {periodPosition(period, window.from) ? (
+              <button
+                type="button"
+                title="Revenir à la période en cours"
+                onClick={() => setOffset(0)}
+                className="text-xs text-muted tabular-nums transition-colors hover:text-ink"
+              >
+                {periodPosition(period, window.from)}
               </button>
-            ))}
+            ) : null}
+            <button
+              type="button"
+              aria-label="Période suivante"
+              onClick={() => setOffset(offset + 1)}
+              className="px-1 text-sm text-muted transition-colors hover:text-ink"
+            >
+              ›
+            </button>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-display text-base font-bold text-accent">
-            {formatRange(window.from, window.to)}
-          </span>
-          {offset !== 0 ? (
-            <>
-              <Pill tone={offset < 0 ? 'muted' : 'accent'}>
-                {offset < 0 ? 'période passée' : 'à venir'}
-              </Pill>
-              <Button size="sm" variant="ghost" onClick={() => setOffset(0)}>
-                Revenir à aujourd'hui
-              </Button>
-            </>
-          ) : null}
-        </div>
-
-        <div className="grid items-start gap-4 md:grid-cols-3">
-          {GOAL_CATEGORIES.map((category) => {
-          const sectionGoals = byCategory.get(category) ?? []
-          const activeCount = sectionGoals.filter((goal) => goal.status !== 'archived').length
-          return (
-            <section
-              key={category}
-              className={cx(
-                'flex flex-col gap-2 rounded-xl outline-offset-4 transition-all',
-                // Pendant un glissement, chaque domaine annonce la couleur :
-                // pointillés accent = dépôt possible, estompé = complet.
-                draggingId && canReceive(category) && 'outline-2 outline-dashed outline-accent/50',
-                draggingId && !canReceive(category) && 'opacity-40',
-                draggingId && hoverCat === category && canReceive(category) && 'bg-accent/5',
-              )}
-              // Déposer sur la section (hors carte) = envoyer en fin de domaine.
-              onDragOver={(event) => {
-                if (!(draggingId ?? draggingGoalId) || !canReceive(category)) return
-                event.preventDefault()
-                event.dataTransfer.dropEffect = 'move'
-                if (hoverCat !== category) setHoverCat(category)
-              }}
-              onDragLeave={(event) => {
-                if (event.currentTarget.contains(event.relatedTarget as Node | null)) return
-                setHoverCat((current) => (current === category ? null : current))
-              }}
-              onDrop={(event) => {
-                event.preventDefault()
-                dropGoal(category, null)
-              }}
-            >
-              <div className="flex items-center gap-2">
-                <span
-                  aria-hidden
-                  className="size-2.5 rounded-full"
-                  style={{ backgroundColor: CATEGORY_COLORS[category] }}
-                />
-                <h3 className="font-display text-sm font-bold">
-                  {GOAL_CATEGORY_LABELS[category]}
-                </h3>
-                <span className="text-xs text-muted tabular-nums">{activeCount}/3</span>
-                {activeCount < 3 ? (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="ml-auto"
-                    onClick={() => setChoosing(category)}
-                  >
-                    + Objectif
-                  </Button>
-                ) : null}
-              </div>
-              {sectionGoals.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-line p-4 text-center text-xs text-muted">
-                  Aucun objectif {GOAL_PERIOD_LABELS[period].toLowerCase()} en{' '}
-                  {GOAL_CATEGORY_LABELS[category]}.
-                </p>
-              ) : (
-                sectionGoals.map((goal) => (
-                  <GoalRow
-                    key={goal.id}
-                    goal={goal}
-                    cards={cards}
-                    onEdit={() => setEditing(goal.id)}
-                    onMenu={(x, y) => setMenu({ goalId: goal.id, x, y })}
-                    onDropBefore={() => dropGoal(category, goal)}
-                    canDrop={() => canReceive(category)}
-                    dragging={draggingId === goal.id}
-                    onDragChange={(id) => {
-                      draggingGoalId = id
-                      setDraggingId(id)
-                      if (id === null) setHoverCat(null)
-                    }}
-                    onOpenCard={onOpenCard}
-                  />
-                ))
-              )}
-            </section>
-          )
-          })}
-        </div>
-
-        {/* Le feuilletage vit en bas, discret : ‹ position dans l'année ›. */}
-        <div className="flex items-center justify-center gap-2 pt-1">
-          <button
-            type="button"
-            aria-label="Période précédente"
-            onClick={() => setOffset(offset - 1)}
-            className="px-1 text-sm text-muted transition-colors hover:text-ink"
-          >
-            ‹
-          </button>
-          {periodPosition(period, window.from) ? (
-            <button
-              type="button"
-              title="Revenir à la période en cours"
-              onClick={() => setOffset(0)}
-              className="text-xs text-muted tabular-nums transition-colors hover:text-ink"
-            >
-              {periodPosition(period, window.from)}
-            </button>
-          ) : null}
-          <button
-            type="button"
-            aria-label="Période suivante"
-            onClick={() => setOffset(offset + 1)}
-            className="px-1 text-sm text-muted transition-colors hover:text-ink"
-          >
-            ›
-          </button>
-        </div>
+        {choosing ? (
+          <KindChooser
+            category={choosing}
+            onClose={() => setChoosing(null)}
+            onPick={(kind) => void create(choosing, kind)}
+          />
+        ) : null}
+        {editing ? (
+          <GoalEditor
+            goalId={editing}
+            creating={pendingGoal === editing}
+            onClose={(saved) => {
+              // Ajout en attente refermé sans enregistrer : on l'annule.
+              if (!saved && pendingGoal === editing) void store.deleteGoal(editing)
+              setPendingGoal(null)
+              setEditing(null)
+            }}
+          />
+        ) : null}
+        {menu ? (
+          <GoalContextMenu
+            goalId={menu.goalId}
+            x={menu.x}
+            y={menu.y}
+            cards={cards}
+            onClose={() => setMenu(null)}
+          />
+        ) : null}
       </div>
-
-      {choosing ? (
-        <KindChooser
-          category={choosing}
-          onClose={() => setChoosing(null)}
-          onPick={(kind) => void create(choosing, kind)}
-        />
-      ) : null}
-      {editing ? (
-        <GoalEditor
-          goalId={editing}
-          creating={pendingGoal === editing}
-          onClose={(saved) => {
-            // Ajout en attente refermé sans enregistrer : on l'annule.
-            if (!saved && pendingGoal === editing) void store.deleteGoal(editing)
-            setPendingGoal(null)
-            setEditing(null)
-          }}
-        />
-      ) : null}
-      {menu ? (
-        <GoalContextMenu
-          goalId={menu.goalId}
-          x={menu.x}
-          y={menu.y}
-          cards={cards}
-          onClose={() => setMenu(null)}
-        />
-      ) : null}
     </div>
   )
 }

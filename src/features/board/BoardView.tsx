@@ -26,12 +26,12 @@ import {
   sortableKeyboardCoordinates,
 } from '@dnd-kit/sortable'
 
-import { Button, ConfirmButton, TextInput } from '../../components/ui'
+import { Button, ConfirmButton } from '../../components/ui'
 import { nowIso } from '../../lib/id'
 import { byPosition } from '../../lib/ordering'
 import { isDockList } from '../../lib/dock'
 import type { DockSlot } from '../../lib/dock'
-import { isDoneList, isWaitingList } from '../../lib/lists'
+import { isDoneList, isTodayList, isWaitingList } from '../../lib/lists'
 import { useStore } from '../../lib/state'
 import type { Board, Card, ID, Label } from '../../lib/types'
 import {
@@ -42,7 +42,7 @@ import {
 import { BoardDock, DOCK_DROP_PREFIX, ensureDockList } from './BoardDock'
 import { CardFace } from './CardTile'
 import { ListColumn } from './ListColumn'
-import { HabitsPanel } from './HabitsPanel'
+import { PoolPanel } from './PoolPanel'
 import { WaitingPanel } from './WaitingPanel'
 
 /** `list:<id>` pour les colonnes, l'identifiant nu pour les cartes : les deux familles cohabitent dans un même DndContext. */
@@ -114,8 +114,6 @@ export function BoardView({ board, onOpenCard }: { board: Board; onOpenCard: (id
    * fin du geste l'état retombe à `null` et la colonne se referme seule.
    */
   const [peeked, setPeeked] = useState<ID | null>(null)
-  const [addingList, setAddingList] = useState(false)
-  const [listDraft, setListDraft] = useState('')
 
   // Fond d'écran du tableau : clé absente = jamais chargé pour ce tableau.
   const wallpaper = store.wallpapers[board.id]
@@ -146,8 +144,21 @@ export function BoardView({ board, onOpenCard }: { board: Board; onOpenCard: (id
   /** WAITING : plus une colonne qui défile, un panneau ancré à droite. */
   const waitingList = useMemo(() => columns.find(isWaitingList), [columns])
 
-  /** Les colonnes du tableau proprement dit, celles qui défilent. */
+  /** Les colonnes du tableau proprement dit, hors panneau d'attente. */
   const lists = useMemo(() => columns.filter((list) => !isWaitingList(list)), [columns])
+
+  /**
+   * Le focus du jour : TODAY, seule colonne au milieu de l'écran. À défaut
+   * (liste renommée, tableau neuf) la première colonne fait l'affaire — mieux
+   * vaut un milieu habité qu'un tableau vide.
+   */
+  const focusList = useMemo(() => lists.find(isTodayList) ?? lists[0], [lists])
+
+  /** Tout le reste du travail : la réserve, à gauche, un onglet par liste. */
+  const poolLists = useMemo(
+    () => lists.filter((list) => list.id !== focusList?.id),
+    [lists, focusList],
+  )
 
   /* ----------------------------------------------- Raccourcis de survol --
    * C archive la carte sous le curseur, D la duplique sur place, R réduit ou
@@ -243,6 +254,12 @@ export function BoardView({ board, onOpenCard }: { board: Board; onOpenCard: (id
     () => new Map(store.cards.map((card) => [card.id, card] as const)),
     [store.cards],
   )
+
+  /** Les cartes d'une liste, dans l'ordre affiché — arrangement de glissement compris. */
+  const cardsOfList = (listId: ID): Card[] =>
+    (arrangement[listId] ?? [])
+      .map((id) => cardsById.get(id))
+      .filter((card): card is Card => card !== undefined)
 
   const sensors = useSensors(
     // Souris : un petit seuil, pour que le clic ouvre encore la carte.
@@ -391,17 +408,6 @@ export function BoardView({ board, onOpenCard }: { board: Board; onOpenCard: (id
     setDragArrangement(null)
   }
 
-  const submitList = async () => {
-    const name = listDraft.trim()
-    if (!name) {
-      setAddingList(false)
-      return
-    }
-    await store.createList(board.id, name)
-    setListDraft('')
-    setAddingList(false)
-  }
-
   const activeCard = activeId ? cardsById.get(String(activeId)) : undefined
   const activeList =
     activeId && String(activeId).startsWith(LIST_PREFIX)
@@ -426,76 +432,52 @@ export function BoardView({ board, onOpenCard }: { board: Board; onOpenCard: (id
         // anciennes positions.
         measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
       >
-        {/* Deux zones : le tableau, qui défile, et le panneau d'attente, qui
-            ne défile jamais — ce qui est en attente reste sous les yeux. */}
+        {/* Trois zones ancrées, et rien qui défile horizontalement : la
+            réserve à gauche, le focus du jour au milieu, ce qui attend à
+            droite. Le tableau en colonnes montrait tout à la fois — donc rien
+            en particulier. */}
         <div className="flex min-h-0 flex-1">
-          <HabitsPanel />
-          {/* `items-start` : chaque colonne prend la hauteur de son contenu, comme
-              sur Trello. Le fond d'écran, lui, est posé au niveau de l'app entière. */}
-          <div className="flex min-h-0 flex-1 items-start gap-3 overflow-x-auto px-3 pt-3 pb-24">
-            <SortableContext
-              items={lists.map((list) => `${LIST_PREFIX}${list.id}`)}
-              strategy={horizontalListSortingStrategy}
-            >
-              {lists.map((list) => (
+          <PoolPanel
+            boardId={board.id}
+            lists={poolLists}
+            cardsOf={cardsOfList}
+            labelsById={labelsById}
+            goalsById={goalsById}
+            onOpenCard={onOpenCard}
+          />
+
+          {/* `items-start` : la colonne prend la hauteur de son contenu, comme
+              sur Trello. Le fond d'écran, lui, est posé au niveau de l'app
+              entière et reste visible de part et d'autre. */}
+          <div className="flex min-h-0 flex-1 items-start justify-center overflow-auto px-3 pt-3 pb-24">
+            {focusList ? (
+              <SortableContext
+                items={[`${LIST_PREFIX}${focusList.id}`]}
+                strategy={horizontalListSortingStrategy}
+              >
                 <ListColumn
-                  key={list.id}
-                  list={list}
-                  cards={(arrangement[list.id] ?? [])
-                    .map((id) => cardsById.get(id))
-                    .filter((card): card is Card => card !== undefined)}
+                  focus
+                  key={focusList.id}
+                  list={focusList}
+                  cards={cardsOfList(focusList.id)}
                   labelsById={labelsById}
                   goalsById={goalsById}
                   onOpenCard={onOpenCard}
                   hasWallpaper={Boolean(wallpaper)}
-                  peeking={peeked === list.id}
+                  peeking={peeked === focusList.id}
                 />
-              ))}
-            </SortableContext>
-
-            <div className="w-72 shrink-0">
-              {addingList ? (
-                <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-surface-2 p-2">
-                  <TextInput
-                    autoFocus
-                    value={listDraft}
-                    placeholder="Nom de la liste…"
-                    onChange={(event) => setListDraft(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') void submitList()
-                      if (event.key === 'Escape') {
-                        setListDraft('')
-                        setAddingList(false)
-                      }
-                    }}
-                  />
-                  <div className="flex gap-1.5">
-                    <Button variant="primary" size="sm" onClick={() => void submitList()}>
-                      Ajouter
-                    </Button>
-                    <Button variant="ghost" size="sm" onClick={() => setAddingList(false)}>
-                      Annuler
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                <Button
-                  variant="ghost"
-                  className="w-full justify-start border border-dashed border-line bg-surface/70"
-                  onClick={() => setAddingList(true)}
-                >
-                  + Ajouter une liste
-                </Button>
-              )}
-            </div>
+              </SortableContext>
+            ) : (
+              <p className="pt-12 text-sm text-muted">
+                Aucune colonne — crée « TODAY » depuis la réserve, à gauche.
+              </p>
+            )}
           </div>
 
           {waitingList ? (
             <WaitingPanel
               list={waitingList}
-              cards={(arrangement[waitingList.id] ?? [])
-                .map((id) => cardsById.get(id))
-                .filter((card): card is Card => card !== undefined)}
+              cards={cardsOfList(waitingList.id)}
               labelsById={labelsById}
               goalsById={goalsById}
               onOpenCard={onOpenCard}

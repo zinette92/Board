@@ -29,6 +29,7 @@ export function ListColumn({
   onOpenCard,
   hasWallpaper,
   peeking = false,
+  focus = false,
 }: {
   list: List
   cards: Card[]
@@ -36,6 +37,12 @@ export function ListColumn({
   goalsById: Map<ID, Goal>
   onOpenCard: (cardId: ID) => void
   hasWallpaper: boolean
+  /**
+   * Le focus du jour : seule colonne au milieu de l'écran
+   * ([[features/board/BoardView.tsx]]). Elle est plus large — c'est là que se
+   * passe la journée — et ne se replie pas, un milieu vide n'aurait aucun sens.
+   */
+  focus?: boolean
   /**
    * Liste réduite, dépliée le temps qu'une carte la survole. Purement
    * visuel : `list.collapsed` reste vrai en base, la colonne se referme
@@ -163,7 +170,8 @@ export function ListColumn({
         ...(isOver ? { borderColor: 'var(--accent)' } : {}),
       }}
       className={cx(
-        'relative flex max-h-full w-72 shrink-0 flex-col rounded-xl border',
+        'relative flex max-h-full shrink-0 flex-col rounded-xl border',
+        focus ? 'w-96' : 'w-72',
         !list.color && !hasWallpaper && 'bg-surface-2',
         isOver ? 'border-accent' : 'border-line',
         sortable.isDragging && 'opacity-50',
@@ -184,13 +192,15 @@ export function ListColumn({
         <span className="text-xs text-muted tabular-nums">
           {cards.filter((card) => !isSeparator(card.title)).length}
         </span>
-        <IconButton
-          label="Réduire la liste"
-          className="text-[10px]"
-          onClick={() => void store.updateList(list.id, { collapsed: true })}
-        >
-          ⇥⇤
-        </IconButton>
+        {focus ? null : (
+          <IconButton
+            label="Réduire la liste"
+            className="text-[10px]"
+            onClick={() => void store.updateList(list.id, { collapsed: true })}
+          >
+            ⇥⇤
+          </IconButton>
+        )}
         <IconButton label="Actions de la liste" onClick={() => setMenuOpen((open) => !open)}>
           ⋯
         </IconButton>

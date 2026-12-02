@@ -11,6 +11,16 @@
 /** Une copie de carte modèle atterrit ici : c'est une tâche à faire. */
 export const LIST_TODAY = 'TODAY'
 
+/**
+ * Cette liste est-elle TODAY ? C'est **le focus du jour** : la seule colonne
+ * qui s'affiche au milieu du tableau ([[features/board/BoardView.tsx]]). Tout
+ * le reste du travail attend son tour dans la réserve, à gauche
+ * ([[features/board/PoolPanel.tsx]]).
+ */
+export function isTodayList(list: { name: string }): boolean {
+  return list.name.trim().toLowerCase() === LIST_TODAY.toLowerCase()
+}
+
 /** Une carte mise en attente rejoint cette colonne. */
 export const LIST_WAITING = 'WAITING'
 
