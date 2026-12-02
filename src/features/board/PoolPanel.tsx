@@ -191,7 +191,10 @@ export function PoolPanel({
         ) : (
           <span className="font-display flex-1 text-sm font-bold tracking-wide">RÉSERVE</span>
         )}
-        <span className="text-xs text-muted tabular-nums">{cards.length}</span>
+        {/* Le même compte que l'onglet : les séparateurs ne sont pas des tâches. */}
+        <span className="text-xs text-muted tabular-nums">
+          {active ? countOf(active) : 0}
+        </span>
         <IconButton
           label="Replier le panneau"
           className="text-[10px]"
