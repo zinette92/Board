@@ -8,6 +8,7 @@ import { RoutinesView } from './features/routines/RoutinesView'
 import { AutomationsView } from './features/automations/AutomationsView'
 import { BoardView } from './features/board/BoardView'
 import { CardDetail } from './features/board/CardDetail'
+import { DoneArchive } from './features/board/DoneArchive'
 import { DayRail, RAIL_OPEN_EVENT } from './features/calendar/DayRail'
 import { GoalsView } from './features/goals/GoalsView'
 import { SearchBar } from './features/search/SearchBar'
@@ -35,6 +36,8 @@ export function App() {
   const [view, setView] = useState<View>('board')
   const [boardId, setBoardId] = useState<ID | null>(null)
   const [openCardId, setOpenCardId] = useState<ID | null>(null)
+  /** Le journal des tâches terminées, ouvert par la coche de l'en-tête. */
+  const [doneOpen, setDoneOpen] = useState(false)
   /** Rail d'agenda à droite : ouvert ou non, retenu d'une session à l'autre. */
   const [railOpen, setRailOpen] = useState(
     () => localStorage.getItem('perso-board:day-rail') === 'on',
@@ -198,6 +201,13 @@ export function App() {
             le change deux fois par an. */}
         <div className="ml-auto flex flex-wrap items-center gap-1">
           <IconButton
+            label="Tâches terminées"
+            onClick={() => setDoneOpen(true)}
+            className="text-base"
+          >
+            ✓
+          </IconButton>
+          <IconButton
             label={railOpen ? "Fermer l'agenda du jour" : 'Agenda du jour'}
             onClick={() => setRailOpen(!railOpen)}
             className={cx('text-base', railOpen && 'bg-surface-2 text-ink')}
@@ -251,6 +261,10 @@ export function App() {
       {openCardId ? <CardDetail cardId={openCardId} onClose={closeCard} /> : null}
 
       {railOpen ? <DayRail onClose={() => setRailOpen(false)} /> : null}
+
+      {doneOpen ? (
+        <DoneArchive onClose={() => setDoneOpen(false)} onOpenCard={setOpenCardId} />
+      ) : null}
     </div>
   )
 }

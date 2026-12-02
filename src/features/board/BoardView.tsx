@@ -31,7 +31,7 @@ import { nowIso } from '../../lib/id'
 import { byPosition } from '../../lib/ordering'
 import { isDockList } from '../../lib/dock'
 import type { DockSlot } from '../../lib/dock'
-import { isWaitingList } from '../../lib/lists'
+import { isDoneList, isWaitingList } from '../../lib/lists'
 import { useStore } from '../../lib/state'
 import type { Board, Card, ID, Label } from '../../lib/types'
 import {
@@ -134,11 +134,14 @@ export function BoardView({ board, onOpenCard }: { board: Board; onOpenCard: (id
 
   /**
    * Toutes les listes qui portent des cartes sur le tableau : MODELS, PIN,
-   * INBOX et BACKLOG vivent dans la barre du bas et en sont exclues. C'est la
-   * référence pour le glisser-déposer — le panneau d'attente en fait partie,
-   * même s'il s'affiche à l'écart.
+   * INBOX et BACKLOG vivent dans la barre du bas, DONE dans son journal, et
+   * toutes en sont exclues. C'est la référence pour le glisser-déposer — le
+   * panneau d'attente en fait partie, même s'il s'affiche à l'écart.
    */
-  const columns = useMemo(() => allLists.filter((list) => !isDockList(list)), [allLists])
+  const columns = useMemo(
+    () => allLists.filter((list) => !isDockList(list) && !isDoneList(list)),
+    [allLists],
+  )
 
   /** WAITING : plus une colonne qui défile, un panneau ancré à droite. */
   const waitingList = useMemo(() => columns.find(isWaitingList), [columns])

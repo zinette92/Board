@@ -25,3 +25,13 @@ export function isWaitingList(list: { name: string }): boolean {
 
 /** Une carte cochée « terminée » y remonte en tête. */
 export const LIST_DONE = 'DONE'
+
+/**
+ * Cette liste est-elle DONE ? Elle ne s'affiche plus sur le tableau : ce qui
+ * est fait se relit par semaine, dans le journal des terminées
+ * ([[features/board/DoneArchive.tsx]]), pas dans une colonne de 122 cartes
+ * qu'on n'ouvre jamais.
+ */
+export function isDoneList(list: { name: string }): boolean {
+  return list.name.trim().toLowerCase() === LIST_DONE.toLowerCase()
+}

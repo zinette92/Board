@@ -27,7 +27,7 @@ import {
   makeList,
 } from './create'
 import { addDays, today } from './dates'
-import { LIST_DONE, LIST_TODAY, LIST_WAITING } from './lists'
+import { LIST_DONE, LIST_TODAY, LIST_WAITING, isDoneList } from './lists'
 import { useToday } from './useToday'
 import { afterRun, isDue } from './models'
 import { newId, nowIso } from './id'
@@ -684,12 +684,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           apply({ cards: upsert(snap().cards, [marked]) })
         }
 
-        // Terminée = elle remonte en tête de DONE, d'où qu'elle vienne. La
-        // remettre à faire ne la ramène nulle part : seul le user sait où elle
-        // doit repartir.
-        if (!done) return
-        const target = await listNamed(next.boardId, LIST_DONE)
-        await placeCardAtIndex(next, target.id, 0)
+        // Terminée = elle remonte en tête de DONE, d'où qu'elle vienne.
+        if (done) {
+          const target = await listNamed(next.boardId, LIST_DONE)
+          await placeCardAtIndex(next, target.id, 0)
+          return
+        }
+
+        // Remise à faire : elle repart en tête de TODAY si elle était rangée
+        // dans DONE. DONE ne s'affiche plus sur le tableau — l'y laisser, ce
+        // serait la faire disparaître de l'écran sans rien dire.
+        const from = snap().lists.find((item) => item.id === next.listId)
+        if (from && isDoneList(from)) {
+          const target = await listNamed(next.boardId, LIST_TODAY)
+          await placeCardAtIndex(next, target.id, 0)
+        }
       },
 
       duplicateCard: async (id, toListId) => {

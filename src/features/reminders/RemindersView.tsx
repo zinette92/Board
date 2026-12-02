@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
 
 import { DatePicker } from '../../components/DatePicker'
 import {
@@ -33,7 +34,20 @@ import {
 import { useStore } from '../../lib/state'
 import { GOAL_CATEGORIES, GOAL_CATEGORY_LABELS, RECURRENCE_UNITS } from '../../lib/types'
 import type { LeadNotice, Pending } from '../../lib/reminders'
-import type { ID, RecurrenceUnit, Reminder, Repeat } from '../../lib/types'
+import type { GoalCategory, ID, RecurrenceUnit, Reminder, Repeat } from '../../lib/types'
+
+/**
+ * La teinte d'une catégorie, façon étiquette : un fond très dilué et un bord
+ * un peu plus franc. Mêmes proportions que `chipStyle`, pour que les deux
+ * familles de pastilles se ressemblent.
+ */
+function categoryTint(domain: GoalCategory): CSSProperties {
+  const color = CATEGORY_COLORS[domain]
+  return {
+    backgroundColor: `color-mix(in oklab, ${color} 18%, transparent)`,
+    borderColor: `color-mix(in oklab, ${color} 45%, transparent)`,
+  }
+}
 
 const UNIT_LABELS: Record<RecurrenceUnit, string> = {
   day: 'jour(s)',
@@ -613,8 +627,10 @@ function PendingPanel({
                   key={`${item.reminder.id}-${item.on}`}
                   className="flex flex-wrap items-center gap-2"
                 >
-                  <Pill tone={late ? 'danger' : 'warn'}>
-                    {late ? 'en retard' : "aujourd'hui"}
+                  {/* La catégorie plutôt que l'état : le retard se lit déjà dans
+                      « hier à 09:00 », la catégorie, elle, dit de quoi il s'agit. */}
+                  <Pill tone="plain" className="shrink-0" style={categoryTint(item.reminder.domain)}>
+                    {GOAL_CATEGORY_LABELS[item.reminder.domain]}
                   </Pill>
                   <span className="min-w-0 flex-1 truncate text-sm font-medium">
                     {item.reminder.title}
@@ -624,7 +640,7 @@ function PendingPanel({
                       {item.reminder.note}
                     </span>
                   ) : null}
-                  <span className="text-xs text-muted">
+                  <span className={cx('shrink-0 text-xs', late ? 'font-medium text-danger' : 'text-muted')}>
                     {formatWhen(item.on, item.reminder.at)}
                   </span>
                   <Button
