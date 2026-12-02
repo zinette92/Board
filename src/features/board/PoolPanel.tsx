@@ -39,6 +39,7 @@ export function PoolPanel({
   boardId,
   lists,
   cardsOf,
+  onReorder,
   labelsById,
   goalsById,
   onOpenCard,
@@ -48,6 +49,8 @@ export function PoolPanel({
   lists: List[]
   /** Les cartes d'une liste, dans l'ordre d'affichage (glissement compris). */
   cardsOf: (listId: ID) => Card[]
+  /** Ranger un onglet à la place d'un autre. */
+  onReorder: (movedId: ID, targetId: ID) => void
   labelsById: Map<ID, Label>
   goalsById: Map<ID, Goal>
   onOpenCard: (cardId: ID) => void
@@ -68,6 +71,9 @@ export function PoolPanel({
   const [listDraft, setListDraft] = useState('')
   /** Menu contextuel d'un onglet : quelle liste, et où a eu lieu le clic droit. */
   const [menu, setMenu] = useState<{ listId: ID; x: number; y: number } | null>(null)
+  /** Onglet en cours de déplacement, et celui qu'il survole. */
+  const [dragTab, setDragTab] = useState<ID | null>(null)
+  const [overTab, setOverTab] = useState<ID | null>(null)
 
   const active = lists.find((list) => list.id === wanted) ?? lists[0]
 
@@ -165,7 +171,8 @@ export function PoolPanel({
 
       {/* Un onglet par liste de réserve. Survolé par une carte en cours de
           glissement, il s'ouvre : on voit où la carte va tomber. Clic droit :
-          les actions de la liste, archivage et suppression compris. */}
+          les actions de la liste. Et il se déplace : l'ordre des onglets est
+          celui des listes du tableau. */}
       <div className="flex flex-wrap items-center gap-1 border-b border-line px-2 py-1.5">
         {lists.map((list) => (
           <PoolTab
@@ -175,6 +182,19 @@ export function PoolPanel({
             count={countOf(list)}
             onPick={() => openTab(list)}
             onMenu={(x, y) => setMenu({ listId: list.id, x, y })}
+            dragging={dragTab === list.id}
+            over={overTab === list.id && dragTab !== null && dragTab !== list.id}
+            onDragStart={() => setDragTab(list.id)}
+            onDragEnd={() => {
+              setDragTab(null)
+              setOverTab(null)
+            }}
+            onDragOverTab={() => setOverTab(list.id)}
+            onDropTab={() => {
+              if (dragTab !== null && dragTab !== list.id) onReorder(dragTab, list.id)
+              setDragTab(null)
+              setOverTab(null)
+            }}
           />
         ))}
         <IconButton
@@ -424,6 +444,12 @@ function PoolTab({
   count,
   onPick,
   onMenu,
+  dragging,
+  over,
+  onDragStart,
+  onDragEnd,
+  onDragOverTab,
+  onDropTab,
 }: {
   list: List
   active: boolean
@@ -431,6 +457,14 @@ function PoolTab({
   onPick: () => void
   /** Clic droit : les actions de la liste, à l'endroit du clic. */
   onMenu: (x: number, y: number) => void
+  /** Cet onglet est celui qu'on déplace. */
+  dragging: boolean
+  /** Un autre onglet le survole : c'est ici qu'il se posera. */
+  over: boolean
+  onDragStart: () => void
+  onDragEnd: () => void
+  onDragOverTab: () => void
+  onDropTab: () => void
 }) {
   const { setNodeRef, isOver } = useDroppable({
     id: `list:${list.id}`,
@@ -453,14 +487,35 @@ function PoolTab({
         event.preventDefault()
         onMenu(event.clientX, event.clientY)
       }}
+      /* Glisser-déposer natif, et non dnd-kit : l'onglet est déjà une zone de
+         dépôt du tableau pour les cartes. Deux systèmes d'événements séparés,
+         donc aucun risque qu'un geste prenne l'autre pour lui. */
+      draggable
+      onDragStart={(event) => {
+        event.dataTransfer.effectAllowed = 'move'
+        // Firefox refuse de démarrer un glissement sans données.
+        event.dataTransfer.setData('text/plain', list.id)
+        onDragStart()
+      }}
+      onDragEnd={onDragEnd}
+      onDragOver={(event) => {
+        event.preventDefault()
+        event.dataTransfer.dropEffect = 'move'
+        onDragOverTab()
+      }}
+      onDrop={(event) => {
+        event.preventDefault()
+        onDropTab()
+      }}
       className={cx(
         'rounded-lg px-2 py-1 text-xs font-semibold transition-colors',
         active
           ? 'bg-accent/15 text-accent'
           : 'text-muted hover:bg-surface hover:text-ink',
-        isOver && !active && 'ring-1 ring-accent',
+        (isOver && !active) || over ? 'ring-1 ring-accent' : '',
+        dragging && 'opacity-40',
       )}
-      title={`Voir « ${list.name} »`}
+      title={`Voir « ${list.name} » — glisser pour ranger`}
     >
       {list.name}
       <span className="ml-1 tabular-nums opacity-70">{count}</span>

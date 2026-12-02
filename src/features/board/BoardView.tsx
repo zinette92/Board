@@ -158,14 +158,35 @@ export function BoardView({ board, onOpenCard }: { board: Board; onOpenCard: (id
   )
 
   /**
-   * La réserve, à gauche, un onglet par liste. TODAY en tête quoi qu'il
-   * arrive : c'est la liste qu'on ouvre le matin, pas celle qui se trouve
-   * première dans l'ordre du tableau.
+   * La réserve, à gauche, un onglet par liste, dans l'ordre du tableau — que
+   * le user range lui-même en déplaçant les onglets (`reorderList`). Il y
+   * avait ici une règle « TODAY en tête quoi qu'il arrive » : un ordre imposé
+   * et un ordre qu'on choisit ne peuvent pas coexister, c'est le choix qui
+   * gagne.
    */
-  const poolLists = useMemo(() => {
-    const rest = lists.filter((list) => list.id !== focusList?.id)
-    return [...rest.filter(isTodayList), ...rest.filter((list) => !isTodayList(list))]
-  }, [lists, focusList])
+  const poolLists = useMemo(
+    () => lists.filter((list) => list.id !== focusList?.id),
+    [lists, focusList],
+  )
+
+  /**
+   * Déplacer un onglet sur un autre. Même règle que partout ailleurs : venu
+   * de la gauche, il se pose APRÈS la cible ; venu de la droite, AVANT. Sans
+   * cela, la dernière place serait inatteignable.
+   *
+   * L'index attendu par `moveList` se compte sur toutes les listes du tableau
+   * — la barre du bas et les panneaux compris —, pas sur les seuls onglets.
+   */
+  const reorderList = (movedId: ID, targetId: ID) => {
+    if (movedId === targetId) return
+    const from = allLists.findIndex((list) => list.id === movedId)
+    const to = allLists.findIndex((list) => list.id === targetId)
+    if (from === -1 || to === -1) return
+    const at = allLists
+      .filter((list) => list.id !== movedId)
+      .findIndex((list) => list.id === targetId)
+    void store.moveList(movedId, from < to ? at + 1 : at)
+  }
 
   /* ----------------------------------------------- Raccourcis de survol --
    * C archive la carte sous le curseur, D la duplique sur place. (R réduisait
@@ -440,6 +461,7 @@ export function BoardView({ board, onOpenCard }: { board: Board; onOpenCard: (id
             boardId={board.id}
             lists={poolLists}
             cardsOf={cardsOfList}
+            onReorder={reorderList}
             labelsById={labelsById}
             goalsById={goalsById}
             onOpenCard={onOpenCard}
