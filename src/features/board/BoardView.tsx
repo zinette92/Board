@@ -31,7 +31,7 @@ import { nowIso } from '../../lib/id'
 import { byPosition } from '../../lib/ordering'
 import { isDockList } from '../../lib/dock'
 import type { DockSlot } from '../../lib/dock'
-import { isDoneList, isTodayList, isWaitingList } from '../../lib/lists'
+import { isDoneList, isOngoingList, isTodayList, isWaitingList } from '../../lib/lists'
 import { useStore } from '../../lib/state'
 import type { Board, Card, ID, Label } from '../../lib/types'
 import {
@@ -148,17 +148,24 @@ export function BoardView({ board, onOpenCard }: { board: Board; onOpenCard: (id
   const lists = useMemo(() => columns.filter((list) => !isWaitingList(list)), [columns])
 
   /**
-   * Le focus du jour : TODAY, seule colonne au milieu de l'écran. À défaut
-   * (liste renommée, tableau neuf) la première colonne fait l'affaire — mieux
-   * vaut un milieu habité qu'un tableau vide.
+   * Le focus : ONGOING, ce sur quoi on travaille maintenant, seule colonne au
+   * milieu de l'écran. À défaut (liste renommée, tableau neuf) TODAY puis la
+   * première colonne font l'affaire — mieux vaut un milieu habité qu'un vide.
    */
-  const focusList = useMemo(() => lists.find(isTodayList) ?? lists[0], [lists])
-
-  /** Tout le reste du travail : la réserve, à gauche, un onglet par liste. */
-  const poolLists = useMemo(
-    () => lists.filter((list) => list.id !== focusList?.id),
-    [lists, focusList],
+  const focusList = useMemo(
+    () => lists.find(isOngoingList) ?? lists.find(isTodayList) ?? lists[0],
+    [lists],
   )
+
+  /**
+   * La réserve, à gauche, un onglet par liste. TODAY en tête quoi qu'il
+   * arrive : c'est la liste qu'on ouvre le matin, pas celle qui se trouve
+   * première dans l'ordre du tableau.
+   */
+  const poolLists = useMemo(() => {
+    const rest = lists.filter((list) => list.id !== focusList?.id)
+    return [...rest.filter(isTodayList), ...rest.filter((list) => !isTodayList(list))]
+  }, [lists, focusList])
 
   /* ----------------------------------------------- Raccourcis de survol --
    * C archive la carte sous le curseur, D la duplique sur place, R réduit ou
@@ -433,7 +440,7 @@ export function BoardView({ board, onOpenCard }: { board: Board; onOpenCard: (id
         measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
       >
         {/* Trois zones ancrées, et rien qui défile horizontalement : la
-            réserve à gauche, le focus du jour au milieu, ce qui attend à
+            réserve à gauche, le travail en cours au milieu, ce qui attend à
             droite. Le tableau en colonnes montrait tout à la fois — donc rien
             en particulier. */}
         <div className="flex min-h-0 flex-1">
@@ -469,7 +476,7 @@ export function BoardView({ board, onOpenCard }: { board: Board; onOpenCard: (id
               </SortableContext>
             ) : (
               <p className="pt-12 text-sm text-muted">
-                Aucune colonne — crée « TODAY » depuis la réserve, à gauche.
+                Aucune colonne — crée « ONGOING » depuis la réserve, à gauche.
               </p>
             )}
           </div>

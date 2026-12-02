@@ -12,13 +12,24 @@
 export const LIST_TODAY = 'TODAY'
 
 /**
- * Cette liste est-elle TODAY ? C'est **le focus du jour** : la seule colonne
- * qui s'affiche au milieu du tableau ([[features/board/BoardView.tsx]]). Tout
- * le reste du travail attend son tour dans la réserve, à gauche
- * ([[features/board/PoolPanel.tsx]]).
+ * Cette liste est-elle TODAY ? Elle ouvre la réserve, à gauche
+ * ([[features/board/PoolPanel.tsx]]) : c'est là qu'on puise la journée, mais
+ * ce n'est pas encore le travail en cours.
  */
 export function isTodayList(list: { name: string }): boolean {
   return list.name.trim().toLowerCase() === LIST_TODAY.toLowerCase()
+}
+
+/** Ce sur quoi on travaille maintenant — pas la journée, l'instant. */
+export const LIST_ONGOING = 'ONGOING'
+
+/**
+ * Cette liste est-elle ONGOING ? C'est **le focus** : la seule colonne au
+ * milieu du tableau ([[features/board/BoardView.tsx]]). Tout le reste attend
+ * son tour dans la réserve, à gauche.
+ */
+export function isOngoingList(list: { name: string }): boolean {
+  return list.name.trim().toLowerCase() === LIST_ONGOING.toLowerCase()
 }
 
 /** Une carte mise en attente rejoint cette colonne. */

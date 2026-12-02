@@ -18,20 +18,21 @@ import { LabelGrid } from './LabelGrid'
 
 /** Panneau replié ou non, et onglet ouvert : des choix d'affichage, gardés sur la machine. */
 const FOLD_KEY = 'pool-panel-folded'
-const TAB_KEY = 'pool-panel-list'
+const TAB_KEY = 'pool-panel-tab'
 
 /**
  * La réserve, ancrée à gauche.
  *
  * Le tableau en colonnes qui défilent ne tenait plus : au milieu de l'écran,
- * il n'y a de place que pour **le focus du jour**. Tout ce qui attend son
- * tour — THIS WEEK en premier, et les autres listes de travail — vit donc
- * ici, dans un panneau à demeure, un onglet par liste.
+ * il n'y a de place que pour **le travail en cours**. Tout ce qui attend son
+ * tour — TODAY, THIS WEEK, et les autres listes — vit donc ici, dans un
+ * panneau à demeure, un onglet par liste.
  *
  * Ce sont des listes ordinaires ([[features/board/ListColumn.tsx]] en
  * montrerait autant) : mêmes cartes, même base, aucune colonne spéciale. On y
  * dépose une carte comme ailleurs, et un onglet survolé pendant un glissement
- * s'ouvre tout seul — c'est ainsi qu'une tâche passe de la semaine au jour.
+ * s'ouvre tout seul — c'est ainsi qu'une tâche passe de la semaine au jour,
+ * puis du jour au travail en cours.
  */
 export function PoolPanel({
   boardId,

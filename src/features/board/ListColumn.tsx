@@ -38,7 +38,7 @@ export function ListColumn({
   onOpenCard: (cardId: ID) => void
   hasWallpaper: boolean
   /**
-   * Le focus du jour : seule colonne au milieu de l'écran
+   * Le travail en cours : seule colonne au milieu de l'écran
    * ([[features/board/BoardView.tsx]]). Elle est plus large — c'est là que se
    * passe la journée — et ne se replie pas, un milieu vide n'aurait aucun sens.
    */
