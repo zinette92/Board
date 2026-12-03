@@ -27,7 +27,14 @@ import {
   makeList,
 } from './create'
 import { addDays, today } from './dates'
-import { LIST_DONE, LIST_TODAY, LIST_WAITING, isDoneList } from './lists'
+import {
+  LIST_DONE,
+  LIST_TODAY,
+  LIST_WAITING,
+  isDoneList,
+  isTomorrowList,
+  movesToToday,
+} from './lists'
 import { useToday } from './useToday'
 import { afterRun, isDue } from './models'
 import { newId, nowIso } from './id'
@@ -171,6 +178,8 @@ export type Store = {
   sendModelNow: (id: ID) => Promise<void>
   /** Produit les envois échus ; renvoie le nombre de copies créées. */
   runDueSchedules: () => Promise<number | undefined>
+  /** Fait passer dans TODAY ce qui attendait dans TOMORROW ; renvoie le nombre de cartes. */
+  drainTomorrow: () => Promise<number | undefined>
 
   addChecklist: (cardId: ID, title?: string) => Promise<Checklist | undefined>
   renameChecklist: (cardId: ID, checklistId: ID, title: string) => Promise<void>
@@ -288,7 +297,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   /** Chargements en cours : StrictMode et les re-rendus ne doivent pas relire le Blob. */
   const wallpaperLoads = useRef(new Set<ID>())
   /** Accès aux actions depuis les effets, sans les mettre en dépendance. */
-  const actionsRef = useRef<{ runDueSchedules: () => Promise<number | undefined> } | null>(null)
+  const actionsRef = useRef<{
+    runDueSchedules: () => Promise<number | undefined>
+    drainTomorrow: () => Promise<number | undefined>
+  } | null>(null)
 
   const apply = useCallback((patch: Partial<Snapshot>) => {
     snapRef.current = { ...snapRef.current, ...patch }
@@ -316,18 +328,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   /**
-   * Les envois de modèles échus sont produits à l'ouverture — une application
-   * web ne tourne pas en tâche de fond — PUIS à chaque changement de jour.
-   * Sans ce second rendez-vous, une application installée laissée ouverte
-   * (le cas normal ici) ne balaie plus jamais : l'envoi du 1er du mois
-   * n'arrivait pas tant que l'onglet n'avait pas été rechargé.
+   * Le rendez-vous du jour : les envois de modèles échus, puis le passage de
+   * TOMORROW dans TODAY. À l'ouverture — une application web ne tourne pas en
+   * tâche de fond — PUIS à chaque changement de jour. Sans ce second
+   * rendez-vous, une application installée laissée ouverte (le cas normal
+   * ici) ne balaie plus jamais : l'envoi du 1er du mois n'arrivait pas tant
+   * que l'onglet n'avait pas été rechargé.
+   *
+   * L'un après l'autre, jamais de front : les deux déplacent des cartes et
+   * calculent leurs positions à partir du même état.
    */
   const day = useToday()
   const sweptOn = useRef<string | null>(null)
   useEffect(() => {
     if (!ready || sweptOn.current === day) return
     sweptOn.current = day
-    void actionsRef.current?.runDueSchedules()
+    void (async () => {
+      await actionsRef.current?.runDueSchedules()
+      await actionsRef.current?.drainTomorrow()
+    })()
   }, [ready, day])
 
   /** Toute action passe par ici : une écriture qui échoue ne modifie pas l'affichage. */
@@ -907,6 +926,36 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           apply({ cards: upsert(snap().cards, [next]) })
         }
         return sent
+      },
+
+      /**
+       * Minuit : ce qui attendait dans TOMORROW passe dans TODAY.
+       *
+       * **Rien n'est marqué nulle part** — la règle tient dans
+       * [[lib/lists.ts]], `movesToToday`. D'où trois propriétés qu'un drapeau
+       * « déjà fait aujourd'hui » n'aurait pas : deux appareils calculent le
+       * même résultat, une semaine d'absence ne rattrape rien en double, et
+       * une carte déposée dans TOMORROW à 00 h 30 attend bien le lendemain au
+       * lieu de filer aussitôt.
+       */
+      drainTomorrow: async () => {
+        const day = today()
+        let moved = 0
+        for (const board of snap().boards) {
+          const source = listsOfBoard(board.id).find(isTomorrowList)
+          if (!source) continue
+          const due = cardsOfList(source.id).filter((card) => movesToToday(card, day))
+          if (due.length === 0) continue
+
+          const target = await listNamed(board.id, LIST_TODAY)
+          for (const card of due) {
+            // En queue de TODAY, dans l'ordre où elles s'affichaient : ce qui
+            // traînait d'hier garde sa place en tête, le plan du jour suit.
+            await placeCardAtIndex(card, target.id, Number.MAX_SAFE_INTEGER)
+            moved += 1
+          }
+        }
+        return moved
       },
 
       archiveCard: async (id) => {

@@ -8,10 +8,10 @@ import {
   IconButton,
   InlineEdit,
   TextArea,
-  TextInput,
   cx,
 } from '../../components/ui'
 import { nowIso } from '../../lib/id'
+import { isTomorrowList } from '../../lib/lists'
 import { isSeparator } from '../../lib/separator'
 import { useStore } from '../../lib/state'
 import type { Card, Goal, ID, Label, List } from '../../lib/types'
@@ -67,8 +67,6 @@ export function PoolPanel({
   const [composing, setComposing] = useState(false)
   const [draft, setDraft] = useState('')
   const [picking, setPicking] = useState<string | null>(null)
-  const [adding, setAdding] = useState(false)
-  const [listDraft, setListDraft] = useState('')
   /** Menu contextuel d'un onglet : quelle liste, et où a eu lieu le clic droit. */
   const [menu, setMenu] = useState<{ listId: ID; x: number; y: number } | null>(null)
   /** Onglet en cours de déplacement, et celui qu'il survole. */
@@ -135,14 +133,6 @@ export function PoolPanel({
     await create(title)
   }
 
-  const submitList = async () => {
-    const name = listDraft.trim()
-    setListDraft('')
-    setAdding(false)
-    if (!name) return
-    const created = await store.createList(boardId, name)
-    if (created) setWanted(created.id)
-  }
 
   return (
     <aside
@@ -197,49 +187,17 @@ export function PoolPanel({
             }}
           />
         ))}
-        <IconButton
-          label="Nouvelle liste"
-          className="ml-auto text-sm"
-          onClick={() => setAdding(true)}
-        >
-          +
-        </IconButton>
+        {/* Pas de « + » : les listes de la réserve sont celles-là et pas
+            d'autres. En ajouter une à la volée, c'était se refaire un tableau
+            — et l'écran n'a de la place que pour le travail en cours. */}
       </div>
 
-      {adding ? (
-        <div className="flex flex-col gap-1.5 border-b border-line p-2">
-          <TextInput
-            autoFocus
-            value={listDraft}
-            placeholder="Nom de la liste…"
-            onChange={(event) => setListDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') void submitList()
-              if (event.key === 'Escape') {
-                setListDraft('')
-                setAdding(false)
-              }
-            }}
-          />
-          <div className="flex gap-1.5">
-            <Button variant="primary" size="sm" onClick={() => void submitList()}>
-              Ajouter
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setListDraft('')
-                setAdding(false)
-              }}
-            >
-              Annuler
-            </Button>
-          </div>
-        </div>
-      ) : null}
-
       <div ref={setDropRef} className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+        {active && isTomorrowList(active) ? (
+          <p className="mb-2 rounded-lg border border-line bg-surface/60 px-2 py-1.5 text-[11px] leading-snug text-muted">
+            À minuit, ces tâches passent dans TODAY — dans cet ordre.
+          </p>
+        ) : null}
         <SortableContext items={cards.map((card) => card.id)} strategy={verticalListSortingStrategy}>
           <div className="flex flex-col gap-1.5">
             {cards.map((card) =>
@@ -261,11 +219,7 @@ export function PoolPanel({
           </div>
         </SortableContext>
         {active === undefined ? (
-          <p className="py-6 text-center text-xs text-muted">
-            Aucune liste de réserve.
-            <br />
-            Crée-la avec le +.
-          </p>
+          <p className="py-6 text-center text-xs text-muted">Aucune liste de réserve.</p>
         ) : cards.length === 0 ? (
           <p className="py-6 text-center text-xs text-muted">
             Rien dans « {active.name} ».

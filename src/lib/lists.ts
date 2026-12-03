@@ -8,6 +8,8 @@
  * liste est créée au moment de l'envoi plutôt que de perdre la carte.
  */
 
+import { toDay } from './dates'
+
 /** Une copie de carte modèle atterrit ici : c'est une tâche à faire. */
 export const LIST_TODAY = 'TODAY'
 
@@ -18,6 +20,33 @@ export const LIST_TODAY = 'TODAY'
  */
 export function isTodayList(list: { name: string }): boolean {
   return list.name.trim().toLowerCase() === LIST_TODAY.toLowerCase()
+}
+
+/** Ce qu'on a prévu pour demain. */
+export const LIST_TOMORROW = 'TOMORROW'
+
+/**
+ * Cette liste est-elle TOMORROW ? Elle se vide toute seule : au passage de
+ * minuit, ses cartes rejoignent TODAY ([[lib/state.tsx]], `drainTomorrow`).
+ * C'est une liste ordinaire par ailleurs — on y dépose, on en sort.
+ */
+export function isTomorrowList(list: { name: string }): boolean {
+  return list.name.trim().toLowerCase() === LIST_TOMORROW.toLowerCase()
+}
+
+/**
+ * Minuit est-il passé pour cette carte de TOMORROW ?
+ *
+ * Le jour où elle a été posée là, c'est `updatedAt` — tout déplacement de
+ * carte le rafraîchit. Elle part donc dès que le jour a changé, et pas avant :
+ * déposée à 00 h 30, elle attend le lendemain.
+ *
+ * Le jour est lu en heure LOCALE, et non par un `slice(0, 10)` sur l'ISO :
+ * entre minuit et 1 h (2 h l'été), la date UTC est encore celle de la veille
+ * et la carte filerait aussitôt dans TODAY.
+ */
+export function movesToToday(card: { updatedAt: string }, day: string): boolean {
+  return toDay(new Date(card.updatedAt)) < day
 }
 
 /** Ce sur quoi on travaille maintenant — pas la journée, l'instant. */
