@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
-import { useDroppable } from '@dnd-kit/core'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useDndMonitor, useDroppable } from '@dnd-kit/core'
+import type { DragOverEvent } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 
 import {
@@ -20,6 +21,9 @@ import { LabelGrid } from './LabelGrid'
 
 /** L'onglet ouvert : un choix d'affichage, gardé sur la machine. */
 const TAB_KEY = 'pool-panel-tab'
+
+/** Le préfixe des zones de dépôt de colonne ([[features/board/BoardView.tsx]]). */
+const LIST_DROP = 'list:'
 
 /**
  * La réserve, ancrée à gauche.
@@ -74,6 +78,7 @@ export function PoolPanel({
   const [overTab, setOverTab] = useState<ID | null>(null)
 
   const active = lists.find((list) => list.id === wanted) ?? lists[0]
+  const activeId = active?.id
 
   useEffect(() => {
     if (!active) return
@@ -98,11 +103,47 @@ export function PoolPanel({
   /** La liste visée par le clic droit — elle a pu être supprimée entre-temps. */
   const menuList = menu ? lists.find((list) => list.id === menu.listId) : undefined
 
-  const openTab = (list: List) => {
-    setWanted(list.id)
+  const openTab = (listId: ID) => {
+    setWanted(listId)
     setComposing(false)
     setPicking(null)
   }
+
+  /**
+   * L'onglet survolé par une carte en l'air s'ouvre — une fois chacun par geste.
+   *
+   * C'était un effet de rendu posé dans l'onglet lui-même, et il bouclait
+   * (React #185, « Maximum update depth exceeded ») : ouvrir un onglet déplace
+   * la carte d'une liste à l'autre dans l'arrangement provisoire, donc change
+   * le compte des deux onglets, donc leur largeur et la ligne où la barre se
+   * replie ; dnd-kit re-mesure, désigne l'onglet voisin, qui s'ouvre, qui
+   * redéplace la barre. Trois tours et l'application s'arrête.
+   *
+   * D'où deux garde-fous. L'ouverture part d'un ÉVÉNEMENT — `onDragOver` ne se
+   * déclenche qu'au changement de cible, là où l'effet repartait à chaque
+   * rendu. Et un onglet qui s'est ouvert de lui-même ne se rouvre plus avant le
+   * dépôt : même si la cible se met à osciller, le va-et-vient s'éteint.
+   */
+  const autoOpened = useRef<Set<ID>>(new Set())
+  const monitor = useMemo(
+    () => ({
+      onDragStart: () => autoOpened.current.clear(),
+      onDragEnd: () => autoOpened.current.clear(),
+      onDragCancel: () => autoOpened.current.clear(),
+      onDragOver: ({ active: dragged, over }: DragOverEvent) => {
+        if (dragged.data.current?.type !== 'card' || !over) return
+        const raw = String(over.id)
+        const listId = raw.startsWith(LIST_DROP) ? raw.slice(LIST_DROP.length) : raw
+        // Ni la liste déjà ouverte, ni une carte, ni une colonne d'ailleurs.
+        if (listId === activeId || autoOpened.current.has(listId)) return
+        if (!lists.some((list) => list.id === listId)) return
+        autoOpened.current.add(listId)
+        openTab(listId)
+      },
+    }),
+    [activeId, lists],
+  )
+  useDndMonitor(monitor)
 
   const create = async (title: string, labelId?: ID) => {
     if (!active) return
@@ -170,7 +211,7 @@ export function PoolPanel({
             list={list}
             active={active?.id === list.id}
             count={countOf(list)}
-            onPick={() => openTab(list)}
+            onPick={() => openTab(list.id)}
             onMenu={(x, y) => setMenu({ listId: list.id, x, y })}
             dragging={dragTab === list.id}
             over={overTab === list.id && dragTab !== null && dragTab !== list.id}
@@ -421,16 +462,9 @@ function PoolTab({
   onDropTab: () => void
 }) {
   const { setNodeRef, isOver } = useDroppable({
-    id: `list:${list.id}`,
+    id: `${LIST_DROP}${list.id}`,
     data: { type: 'container', listId: list.id },
   })
-
-  // Survolé par une carte : l'onglet s'ouvre, et le dépôt se voit avant d'avoir
-  // lieu. Sans cela, une carte lâchée sur un onglet fermé disparaîtrait de
-  // l'écran sans explication.
-  useEffect(() => {
-    if (isOver && !active) onPick()
-  }, [isOver, active, onPick])
 
   return (
     <button
@@ -472,7 +506,15 @@ function PoolTab({
       title={`Voir « ${list.name} » — glisser pour ranger`}
     >
       {list.name}
-      <span className="ml-1 tabular-nums opacity-70">{count}</span>
+      {/* Largeur fixe, et non ajustée au nombre : pendant un glissement le
+          compte bouge (la carte en l'air est déjà comptée dans sa liste
+          d'arrivée), et un chiffre de plus suffisait à décaler la barre sous le
+          curseur — donc à désigner un autre onglet, qui s'ouvrait, qui la
+          décalait encore. Deux chiffres couvrent ce qu'une liste de réserve
+          porte. */}
+      <span className="ml-1 inline-block min-w-[2ch] text-center tabular-nums opacity-70">
+        {count}
+      </span>
     </button>
   )
 }
