@@ -36,6 +36,7 @@ import {
   movesToToday,
 } from './lists'
 import { useToday } from './useToday'
+import { isValidated } from './reminders'
 import { afterRun, isDue } from './models'
 import { newId, nowIso } from './id'
 import { goalProgress } from './goals'
@@ -258,8 +259,25 @@ export type Store = {
    * base, ni dans les notifications, ni dans « À valider ».
    */
   createReminder: (draft: Reminder) => Promise<Reminder | undefined>
-  /** Valide (ou dévalide) UNE occurrence datée d'un rappel. */
+  /**
+   * Valide (ou dévalide) UNE occurrence datée d'un rappel.
+   *
+   * Si une carte est née de cette échéance (`createCardFromReminder`), elle
+   * suit : validée, elle se coche et part dans DONE.
+   */
   setReminderDone: (id: ID, on: string, done: boolean) => Promise<void>
+  /**
+   * Transforme une échéance de rappel en carte, en tête de TODAY.
+   *
+   * Un rappel dit « c'est aujourd'hui », il ne dit pas « voilà le travail » :
+   * tant que l'échéance reste dans son bandeau, elle n'est pas dans le flux de
+   * la journée. La carte emporte le titre, la note, les étiquettes et la date
+   * de l'échéance — et la retient, pour que cocher l'une valide l'autre.
+   *
+   * Rend la carte existante si elle a déjà été créée : une échéance ne donne
+   * jamais deux cartes.
+   */
+  createCardFromReminder: (boardId: ID, reminderId: ID, on: string) => Promise<Card | undefined>
   updateReminder: (id: ID, patch: Partial<Reminder>) => Promise<void>
   deleteReminder: (id: ID) => Promise<void>
 
@@ -525,6 +543,75 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       )
     }
 
+    /**
+     * Cocher (ou décocher) une carte : l'écriture, l'objectif qu'elle nourrit,
+     * l'étape dont elle est née, et le rangement dans DONE.
+     *
+     * Ce n'est pas dans `setCardDone` parce qu'une validation de rappel aboutit
+     * au même endroit : deux portes, un seul couloir.
+     */
+    const doneCard = async (card: Card, done: boolean) => {
+      const next = { ...card, doneAt: done ? nowIso() : null, updatedAt: nowIso() }
+      await repo.cards.put(next)
+      apply({ cards: upsert(snap().cards, [next]) })
+      await syncGoalOfCard(next.goalId)
+
+      /*
+       * L'étape qui a fait naître cette carte suit son sort : la cocher
+       * coche l'étape, la décocher la décoche. Sans ce retour, il faudrait
+       * pointer deux fois la même chose comme faite (demande user).
+       */
+      const origin = snap().cards.find((item) =>
+        item.checklists.some((list) => list.items.some((entry) => entry.cardId === card.id)),
+      )
+      if (origin) {
+        const marked: Card = {
+          ...origin,
+          checklists: origin.checklists.map((list) => ({
+            ...list,
+            items: list.items.map((entry) =>
+              entry.cardId === card.id ? { ...entry, done } : entry,
+            ),
+          })),
+          updatedAt: nowIso(),
+        }
+        await repo.cards.put(marked)
+        apply({ cards: upsert(snap().cards, [marked]) })
+      }
+
+      // Terminée = elle remonte en tête de DONE, d'où qu'elle vienne.
+      if (done) {
+        const target = await listNamed(next.boardId, LIST_DONE)
+        await placeCardAtIndex(next, target.id, 0)
+        return
+      }
+
+      // Remise à faire : elle repart en tête de TODAY si elle était rangée
+      // dans DONE. DONE ne s'affiche plus sur le tableau — l'y laisser, ce
+      // serait la faire disparaître de l'écran sans rien dire.
+      const from = snap().lists.find((item) => item.id === next.listId)
+      if (from && isDoneList(from)) {
+        const target = await listNamed(next.boardId, LIST_TODAY)
+        await placeCardAtIndex(next, target.id, 0)
+      }
+    }
+
+    /**
+     * Valider (ou dévalider) UNE occurrence datée d'un rappel. Même raison
+     * d'être ici que `doneCard` : cocher la carte née d'une échéance passe par
+     * là, sans repasser par l'action publique.
+     */
+    const validateOccurrence = async (reminder: Reminder, on: string, done: boolean) => {
+      const kept = reminder.doneOn.filter((day) => day !== on)
+      // Élagage : un rappel quotidien accumulerait sinon des milliers de
+      // dates. Au-delà d'un an, plus rien ne peut être en attente.
+      const floor = addDays(today(), -400)
+      const doneOn = (done ? [...kept, on] : kept).filter((day) => day >= floor).sort()
+      const next = { ...reminder, doneOn, updatedAt: nowIso() }
+      await repo.reminders.put(next)
+      apply({ reminders: upsert(snap().reminders, [next]) })
+    }
+
     return {
       /* ---------------------------------------------------------------- Tableaux */
       updateBoard: async (id, patch) => {
@@ -677,46 +764,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setCardDone: async (id, done) => {
         const card = snap().cards.find((item) => item.id === id)
         if (!card) return
-        const next = { ...card, doneAt: done ? nowIso() : null, updatedAt: nowIso() }
-        await repo.cards.put(next)
-        apply({ cards: upsert(snap().cards, [next]) })
-        await syncGoalOfCard(next.goalId)
+        await doneCard(card, done)
 
         /*
-         * L'étape qui a fait naître cette carte suit son sort : la cocher
-         * coche l'étape, la décocher la décoche. Sans ce retour, il faudrait
-         * pointer deux fois la même chose comme faite (demande user).
+         * L'échéance de rappel dont la carte est née suit le même sort : une
+         * seule chose faite, un seul pointage. La comparaison coupe
+         * l'aller-retour — sans elle, le rappel recocherait la carte, qui
+         * revaliderait le rappel.
          */
-        const origin = snap().cards.find((item) =>
-          item.checklists.some((list) => list.items.some((entry) => entry.cardId === id)),
-        )
-        if (origin) {
-          const marked: Card = {
-            ...origin,
-            checklists: origin.checklists.map((list) => ({
-              ...list,
-              items: list.items.map((entry) => (entry.cardId === id ? { ...entry, done } : entry)),
-            })),
-            updatedAt: nowIso(),
-          }
-          await repo.cards.put(marked)
-          apply({ cards: upsert(snap().cards, [marked]) })
-        }
-
-        // Terminée = elle remonte en tête de DONE, d'où qu'elle vienne.
-        if (done) {
-          const target = await listNamed(next.boardId, LIST_DONE)
-          await placeCardAtIndex(next, target.id, 0)
-          return
-        }
-
-        // Remise à faire : elle repart en tête de TODAY si elle était rangée
-        // dans DONE. DONE ne s'affiche plus sur le tableau — l'y laisser, ce
-        // serait la faire disparaître de l'écran sans rien dire.
-        const from = snap().lists.find((item) => item.id === next.listId)
-        if (from && isDoneList(from)) {
-          const target = await listNamed(next.boardId, LIST_TODAY)
-          await placeCardAtIndex(next, target.id, 0)
+        if (!card.reminderId || !card.reminderOn) return
+        const reminder = snap().reminders.find((item) => item.id === card.reminderId)
+        if (reminder && isValidated(reminder, card.reminderOn) !== done) {
+          await validateOccurrence(reminder, card.reminderOn, done)
         }
       },
 
@@ -854,6 +913,43 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
         await repo.cards.put(marked)
         apply({ cards: upsert(snap().cards, [next, marked]) })
+        return next
+      },
+
+      createCardFromReminder: async (boardId, reminderId, on) => {
+        const reminder = snap().reminders.find((item) => item.id === reminderId)
+        if (!reminder) return undefined
+        // Échéance déjà transformée : on rend la carte existante au lieu de
+        // lui faire une jumelle. Une échéance, une tâche.
+        const already = snap().cards.find(
+          (item) =>
+            item.reminderId === reminderId &&
+            item.reminderOn === on &&
+            item.archivedAt === null,
+        )
+        if (already) return already
+
+        const target = await listNamed(boardId, LIST_TODAY)
+        const born = makeCard(
+          boardId,
+          target.id,
+          reminder.title,
+          positionAtStart(cardsOfList(target.id).map((item) => item.position)),
+        )
+        // Tout ce que portait le rappel vient avec : la note devient la
+        // description, les étiquettes restent, et l'échéance devient la date
+        // de la carte — en retard, elle le dira d'elle-même.
+        const next: Card = {
+          ...born,
+          description: reminder.note,
+          labelIds: [...reminder.labelIds],
+          dueOn: on,
+          dueTime: reminder.at,
+          reminderId,
+          reminderOn: on,
+        }
+        await repo.cards.put(next)
+        apply({ cards: upsert(snap().cards, [next]) })
         return next
       },
 
@@ -1418,14 +1514,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setReminderDone: async (id, on, done) => {
         const reminder = snap().reminders.find((item) => item.id === id)
         if (!reminder) return
-        const kept = reminder.doneOn.filter((day) => day !== on)
-        // Élagage : un rappel quotidien accumulerait sinon des milliers de
-        // dates. Au-delà d'un an, plus rien ne peut être en attente.
-        const floor = addDays(today(), -400)
-        const doneOn = (done ? [...kept, on] : kept).filter((day) => day >= floor).sort()
-        const next = { ...reminder, doneOn, updatedAt: nowIso() }
-        await repo.reminders.put(next)
-        apply({ reminders: upsert(snap().reminders, [next]) })
+        await validateOccurrence(reminder, on, done)
+
+        // La carte née de cette échéance se coche avec elle — même règle, même
+        // garde-fou contre l'aller-retour que dans `setCardDone`.
+        const card = snap().cards.find(
+          (item) =>
+            item.reminderId === id && item.reminderOn === on && item.archivedAt === null,
+        )
+        if (card && (card.doneAt !== null) !== done) await doneCard(card, done)
       },
 
       deleteReminder: async (id) => {

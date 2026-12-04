@@ -131,6 +131,8 @@ type CardRow = {
   waiting_until: string | null
   waiting_time: string | null
   checklists: Checklist[]
+  reminder_id: string | null
+  reminder_on: string | null
   attachment_count: number
   schedule: CardSchedule | null
   created_at: string
@@ -320,6 +322,9 @@ const card = {
     waitingUntil: r.waiting_until ?? null,
     waitingTime: r.waiting_time ?? null,
     checklists: r.checklists ?? [],
+    // Colonnes ajoutées après coup : les cartes d'avant ne viennent d'aucun rappel.
+    reminderId: r.reminder_id ?? null,
+    reminderOn: r.reminder_on ?? null,
     attachmentCount: r.attachment_count,
     schedule: r.schedule ?? null,
     createdAt: r.created_at,
@@ -346,6 +351,8 @@ const card = {
     waiting_until: c.waitingUntil,
     waiting_time: c.waitingTime,
     checklists: c.checklists,
+    reminder_id: c.reminderId,
+    reminder_on: c.reminderOn,
     attachment_count: c.attachmentCount,
     schedule: c.schedule,
     created_at: c.createdAt,

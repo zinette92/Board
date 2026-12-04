@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties } from 'react'
 
 import { DatePicker } from '../../components/DatePicker'
 import {
@@ -34,20 +33,7 @@ import {
 import { useStore } from '../../lib/state'
 import { GOAL_CATEGORIES, GOAL_CATEGORY_LABELS, RECURRENCE_UNITS } from '../../lib/types'
 import type { LeadNotice, Pending } from '../../lib/reminders'
-import type { GoalCategory, ID, RecurrenceUnit, Reminder, Repeat } from '../../lib/types'
-
-/**
- * La teinte d'une catégorie, façon étiquette : un fond très dilué et un bord
- * un peu plus franc. Mêmes proportions que `chipStyle`, pour que les deux
- * familles de pastilles se ressemblent.
- */
-function categoryTint(domain: GoalCategory): CSSProperties {
-  const color = CATEGORY_COLORS[domain]
-  return {
-    backgroundColor: `color-mix(in oklab, ${color} 18%, transparent)`,
-    borderColor: `color-mix(in oklab, ${color} 45%, transparent)`,
-  }
-}
+import type { ID, RecurrenceUnit, Reminder, Repeat } from '../../lib/types'
 
 const UNIT_LABELS: Record<RecurrenceUnit, string> = {
   day: 'jour(s)',
@@ -108,7 +94,16 @@ type ReminderScope = 'weekly' | 'monthly' | 'all'
  */
 let draggingReminderId: ID | null = null
 
-export function RemindersView({ hasWallpaper }: { hasWallpaper: boolean }) {
+export function RemindersView({
+  hasWallpaper,
+  boardId,
+  onOpenCard,
+}: {
+  hasWallpaper: boolean
+  /** Le tableau où atterrissent les cartes nées d'une échéance. */
+  boardId: ID | null
+  onOpenCard: (id: ID) => void
+}) {
   const store = useStore()
   const [openId, setOpenId] = useState<ID | null>(null)
   /**
@@ -280,7 +275,12 @@ export function RemindersView({ hasWallpaper }: { hasWallpaper: boolean }) {
           </div>
         ) : null}
 
-        <PendingPanel pending={pending} notices={notices} />
+        <PendingPanel
+          pending={pending}
+          notices={notices}
+          boardId={boardId}
+          onOpenCard={onOpenCard}
+        />
 
         {GOAL_CATEGORIES.map((category) => {
           const entries = byDomain.get(category) ?? []
@@ -587,9 +587,13 @@ function ReminderContextMenu({
 function PendingPanel({
   pending,
   notices,
+  boardId,
+  onOpenCard,
 }: {
   pending: Pending[]
   notices: LeadNotice[]
+  boardId: ID | null
+  onOpenCard: (id: ID) => void
 }) {
   const store = useStore()
   const day = today()
@@ -622,16 +626,63 @@ function PendingPanel({
           <ul className="flex flex-col gap-1.5">
             {pending.map((item) => {
               const late = item.on < day
+              // La carte déjà née de cette échéance, s'il y en a une.
+              const born = store.cards.find(
+                (card) =>
+                  card.reminderId === item.reminder.id &&
+                  card.reminderOn === item.on &&
+                  card.archivedAt === null,
+              )
+              const labels = store.labels.filter((label) =>
+                item.reminder.labelIds.includes(label.id),
+              )
               return (
                 <li
                   key={`${item.reminder.id}-${item.on}`}
                   className="flex flex-wrap items-center gap-2"
                 >
-                  {/* La catégorie plutôt que l'état : le retard se lit déjà dans
-                      « hier à 09:00 », la catégorie, elle, dit de quoi il s'agit. */}
-                  <Pill tone="plain" className="shrink-0" style={categoryTint(item.reminder.domain)}>
-                    {GOAL_CATEGORY_LABELS[item.reminder.domain]}
-                  </Pill>
+                  {/* Un rappel dit « c'est aujourd'hui », pas « voilà le
+                      travail » : le « + » en fait une carte en tête de TODAY.
+                      Une fois faite, le bouton ouvre la carte au lieu d'en
+                      créer une seconde. */}
+                  {born ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpenCard(born.id)}
+                      title={`Déjà une carte dans TODAY — ouvrir « ${born.title} »`}
+                      aria-label="Ouvrir la carte"
+                      className="grid size-5 shrink-0 place-items-center rounded-md border border-accent/50 bg-accent/10 text-[11px] leading-none text-accent transition-colors hover:bg-accent/20"
+                    >
+                      ↗
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={!boardId}
+                      onClick={() => {
+                        if (boardId) {
+                          void store.createCardFromReminder(boardId, item.reminder.id, item.on)
+                        }
+                      }}
+                      title="En faire une carte, en tête de TODAY"
+                      aria-label="Transformer en carte"
+                      className="grid size-5 shrink-0 place-items-center rounded-md border border-line bg-surface text-xs leading-none text-muted transition-colors hover:border-accent hover:text-accent disabled:opacity-40"
+                    >
+                      +
+                    </button>
+                  )}
+                  {/* L'étiquette — Digital Food, VCN… — et non le domaine : la
+                      sous-section dit de quelle affaire il s'agit, « Business »
+                      est trop large pour renseigner. */}
+                  {labels.map((label) => (
+                    <span
+                      key={label.id}
+                      className="shrink-0 rounded border px-1.5 py-px text-[11px] leading-tight font-medium"
+                      style={chipStyle(label.color)}
+                    >
+                      {label.name}
+                    </span>
+                  ))}
                   <span className="min-w-0 flex-1 truncate text-sm font-medium">
                     {item.reminder.title}
                   </span>

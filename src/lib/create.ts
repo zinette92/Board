@@ -84,6 +84,8 @@ export function makeCard(boardId: ID, listId: ID, title: string, position: numbe
     waitingUntil: null,
     waitingTime: null,
     checklists: [],
+    reminderId: null,
+    reminderOn: null,
     attachmentCount: 0,
     schedule: null,
     createdAt: at,

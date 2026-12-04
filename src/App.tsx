@@ -246,7 +246,13 @@ export function App() {
       {view === 'goals' ? (
         <GoalsView onOpenCard={setOpenCardId} hasWallpaper={showWallpaper} />
       ) : null}
-      {view === 'reminders' ? <RemindersView hasWallpaper={showWallpaper} /> : null}
+      {view === 'reminders' ? (
+        <RemindersView
+          hasWallpaper={showWallpaper}
+          boardId={board?.id ?? null}
+          onOpenCard={setOpenCardId}
+        />
+      ) : null}
       {view === 'notes' ? <NotesView hasWallpaper={showWallpaper} /> : null}
       {view === 'routines' ? <RoutinesView hasWallpaper={showWallpaper} /> : null}
       {view === 'automations' ? (

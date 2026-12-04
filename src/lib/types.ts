@@ -170,6 +170,17 @@ export type Card = {
   /** Heure de la relance, `HH:MM` ou null — n'existe qu'avec `waitingUntil`. */
   waitingTime: string | null
   checklists: Checklist[]
+  /**
+   * Rappel dont cette carte est née (le « + » de l'onglet Rappels), ou null.
+   * Cocher la carte valide l'échéance, et valider l'échéance coche la carte :
+   * la même chose ne se pointe pas deux fois.
+   */
+  reminderId: ID | null
+  /**
+   * L'échéance acquittée, `YYYY-MM-DD`. Un rappel qui se répète en a
+   * plusieurs — son identité seule ne dirait pas laquelle.
+   */
+  reminderOn: string | null
   /** Nombre de pièces jointes ; les fichiers eux-mêmes vivent dans leur propre store. */
   attachmentCount: number
   /** Envoi programmé — n'a de sens que pour une carte d'une liste de modèles. */
