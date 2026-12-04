@@ -71,7 +71,20 @@ function formatBytes(size: number): string {
   return `${(size / 1024 / 1024).toFixed(1)} Mo`
 }
 
-export function CardDetail({ cardId, onClose }: { cardId: ID; onClose: () => void }) {
+export function CardDetail({
+  cardId,
+  onClose,
+  inline = false,
+}: {
+  cardId: ID
+  onClose: () => void
+  /**
+   * Posée à même la colonne du milieu et non en fenêtre : même fiche, sans le
+   * voile ni le cadre ([[features/board/ListColumn.tsx]], mode `focus`). Le
+   * travail en cours se lit sans rien ouvrir.
+   */
+  inline?: boolean
+}) {
   const store = useStore()
   const card = store.cards.find((item) => item.id === cardId)
 
@@ -81,7 +94,7 @@ export function CardDetail({ cardId, onClose }: { cardId: ID; onClose: () => voi
   }, [card, onClose])
 
   if (!card) return null
-  return <CardDetailBody card={card} onClose={onClose} key={card.id} />
+  return <CardDetailBody card={card} onClose={onClose} inline={inline} key={card.id} />
 }
 
 /**
@@ -89,7 +102,15 @@ export function CardDetail({ cardId, onClose }: { cardId: ID; onClose: () => voi
  * on les fait naître par la rangée de boutons sous le titre. Pas de zone de
  * commentaires, pas de pied de fenêtre : les actions vivent dans le menu ⋯.
  */
-function CardDetailBody({ card, onClose }: { card: Card; onClose: () => void }) {
+function CardDetailBody({
+  card,
+  onClose,
+  inline,
+}: {
+  card: Card
+  onClose: () => void
+  inline: boolean
+}) {
   const store = useStore()
   const goal = card.goalId ? store.goals.find((item) => item.id === card.goalId) : undefined
   const boardLists = store.lists
@@ -447,6 +468,16 @@ function CardDetailBody({ card, onClose }: { card: Card; onClose: () => void }) 
    */
   const addFilesRef = useRef(addFiles)
   addFilesRef.current = addFiles
+  /**
+   * Le cadre de la fiche posée dans la colonne.
+   *
+   * En fenêtre, la fiche est SEULE à l'écran : écouter le collage sur tout le
+   * document ne prend que le sien. Au milieu du tableau elle est là en
+   * permanence — le même écouteur happerait alors l'image collée n'importe
+   * où dans l'application. On l'attache donc au cadre : il ne reçoit le
+   * collage que si le curseur travaille dedans.
+   */
+  const frame = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const onPaste = (event: ClipboardEvent) => {
@@ -462,20 +493,18 @@ function CardDetailBody({ card, onClose }: { card: Card; onClose: () => void }) 
       event.preventDefault()
       void addFilesRef.current(images.map(stamped))
     }
-    document.addEventListener('paste', onPaste)
-    return () => document.removeEventListener('paste', onPaste)
-  }, [])
+    const host: Document | HTMLElement = inline ? (frame.current ?? document) : document
+    host.addEventListener('paste', onPaste as EventListener)
+    return () => host.removeEventListener('paste', onPaste as EventListener)
+  }, [inline])
 
   const chipTint = list?.color
     ? listTintStyle(list.color, false)
     : { backgroundColor: 'var(--surface-2)' }
 
-  return (
-    <Modal
-      open
-      wide
-      onClose={onClose}
-      title={
+  /* L'en-tête : liste, actions, titre. Sorti du `title=` de la fenêtre pour
+     servir aux deux présentations — en fenêtre, et à même la colonne. */
+  const header = (
         <div className="flex flex-col gap-2.5 pt-0.5">
           <div className="flex flex-wrap items-center gap-2 pr-1">
             {/* La liste, en pastille dépliable comme « IN PROGRESS ▼ » chez Trello. */}
@@ -653,8 +682,9 @@ function CardDetailBody({ card, onClose }: { card: Card; onClose: () => void }) 
             />
           </div>
         </div>
-      }
-    >
+  )
+
+  const body = (
       <div className="flex flex-col gap-6 pb-1">
         {planMode ? (
           <div className="flex flex-col gap-2">
@@ -1553,6 +1583,26 @@ function CardDetailBody({ card, onClose }: { card: Card; onClose: () => void }) 
           })}
         </div>
       </div>
+  )
+
+  /*
+   * À même la colonne du milieu : pas de voile, pas de fenêtre, et la fiche
+   * défile dans la place qu'on lui donne. Les marges négatives de la barre du
+   * bas (`-mx-4 -mb-5`) attendent ce rembourrage-là — il est le même que celui
+   * de la fenêtre.
+   */
+  if (inline) {
+    return (
+      <div ref={frame} className="flex min-h-0 w-full flex-col">
+        <div className="border-b border-line px-4 pt-1 pb-3">{header}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-5">{body}</div>
+      </div>
+    )
+  }
+
+  return (
+    <Modal open wide onClose={onClose} title={header}>
+      {body}
     </Modal>
   )
 }

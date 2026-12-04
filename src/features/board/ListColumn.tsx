@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useDroppable } from '@dnd-kit/core'
-import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import {
+  SortableContext,
+  horizontalListSortingStrategy,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 
 import {
@@ -15,6 +20,7 @@ import { nowIso } from '../../lib/id'
 import { LABEL_COLOR_NAMES, dotStyle, listTintStyle } from '../../lib/palette'
 import { isSeparator } from '../../lib/separator'
 import { useStore } from '../../lib/state'
+import { CardDetail } from './CardDetail'
 import { LabelGrid } from './LabelGrid'
 import { SeparatorTile } from './CardTile'
 import { LABEL_COLORS } from '../../lib/types'
@@ -65,6 +71,12 @@ export function ListColumn({
    * se repliait ou qu'un glissement en dépliait une.
    */
   const [picking, setPicking] = useState<string | null>(null)
+  /**
+   * Carte ouverte sur le bureau du milieu (`focus`). Null = la première.
+   * Déclaré ici pour la même raison que `picking` : le nombre de hooks ne doit
+   * pas dépendre de ce qu'on affiche.
+   */
+  const [openTab, setOpenTab] = useState<ID | null>(null)
 
   const sortable = useSortable({
     id: `list:${list.id}`,
@@ -161,6 +173,12 @@ export function ListColumn({
     await create(title)
   }
 
+  /* Les onglets du bureau : les vraies tâches, sans les traits de séparation
+     — un séparateur n'a rien à ouvrir. La carte montrée est celle qu'on a
+     choisie, sinon la première : l'onglet choisi peut avoir quitté la liste. */
+  const tasks = cards.filter((card) => !isSeparator(card.title))
+  const shown = tasks.find((card) => card.id === openTab) ?? tasks[0]
+
   return (
     <section
       ref={sortable.setNodeRef}
@@ -173,7 +191,9 @@ export function ListColumn({
       }}
       className={cx(
         'relative flex max-h-full shrink-0 flex-col rounded-xl border',
-        focus ? 'w-96' : 'w-72',
+        // Le bureau porte une fiche entière : il lui faut la place d'une
+        // fiche, et non celle d'une colonne de vignettes.
+        focus ? 'w-[42rem] max-w-full' : 'w-72',
         !list.color && !hasWallpaper && 'bg-surface-2',
         isOver ? 'border-accent' : 'border-line',
         sortable.isDragging && 'opacity-50',
@@ -210,6 +230,55 @@ export function ListColumn({
 
       {menuOpen ? <ListMenu list={list} onClose={() => setMenuOpen(false)} /> : null}
 
+      {/* Le travail en cours ne se lit pas en vignettes : la carte s'ouvre
+          ici même, et les onglets passent de l'une à l'autre. Ailleurs, la
+          pile de cartes habituelle. */}
+      {focus ? (
+        <div ref={setDropRef} className="flex min-h-6 flex-1 flex-col overflow-hidden">
+          <div className="flex flex-wrap items-center gap-1 border-b border-line px-2 py-1.5">
+            <SortableContext items={tasks.map((card) => card.id)} strategy={horizontalListSortingStrategy}>
+              {tasks.map((card) => (
+                <DeskTab
+                  key={card.id}
+                  card={card}
+                  active={shown?.id === card.id}
+                  color={card.labelIds
+                    .map((id) => labelsById.get(id))
+                    .find((label) => label !== undefined)?.color}
+                  onPick={() => setOpenTab(card.id)}
+                />
+              ))}
+            </SortableContext>
+            {shown ? (
+              <IconButton
+                label="Ouvrir la fiche en grand"
+                className="ml-auto"
+                onClick={() => onOpenCard(shown.id)}
+              >
+                ⤢
+              </IconButton>
+            ) : null}
+          </div>
+          {shown ? (
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              {/* `key` : changer d'onglet reconstruit la fiche, sinon les
+                  champs garderaient la saisie de la carte précédente. */}
+              <CardDetail
+                inline
+                key={shown.id}
+                cardId={shown.id}
+                onClose={() => setOpenTab(null)}
+              />
+            </div>
+          ) : (
+            <p className="px-3 py-10 text-center text-xs text-muted">
+              Rien en cours.
+              <br />
+              Dépose ici la tâche du moment.
+            </p>
+          )}
+        </div>
+      ) : (
       <div ref={setDropRef} className="min-h-6 flex-1 overflow-y-auto px-2 pb-1">
         <SortableContext items={cards.map((card) => card.id)} strategy={verticalListSortingStrategy}>
           <div className="flex flex-col gap-1.5">
@@ -234,6 +303,7 @@ export function ListColumn({
           <p className="py-3 text-center text-xs text-muted">Dépose une carte ici</p>
         ) : null}
       </div>
+      )}
 
       <div className="p-2 pt-1">
         {picking !== null ? (
@@ -289,6 +359,59 @@ export function ListColumn({
         )}
       </div>
     </section>
+  )
+}
+
+/**
+ * Un onglet du bureau du milieu : une carte en cours, réduite à son titre.
+ *
+ * C'est une carte déplaçable comme les autres (`type: 'card'`) et non un
+ * simple bouton : sans cela, une tâche entrée dans ONGOING n'aurait plus
+ * aucun moyen d'en sortir vers la réserve ou l'attente.
+ */
+function DeskTab({
+  card,
+  active,
+  color,
+  onPick,
+}: {
+  card: Card
+  active: boolean
+  /** Couleur de la première étiquette, pour la pastille. */
+  color?: string
+  onPick: () => void
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: card.id,
+    data: { type: 'card', listId: card.listId },
+  })
+
+  return (
+    <button
+      ref={setNodeRef}
+      type="button"
+      data-card-id={card.id}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      onClick={onPick}
+      title={card.title}
+      className={cx(
+        'flex max-w-52 min-w-0 cursor-grab items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-semibold transition-colors active:cursor-grabbing',
+        active
+          ? 'border-accent/50 bg-accent/15 text-accent'
+          : 'border-transparent text-muted hover:bg-surface hover:text-ink',
+        card.doneAt && 'line-through opacity-60',
+        isDragging && 'opacity-40',
+      )}
+      {...attributes}
+      {...listeners}
+    >
+      <span
+        aria-hidden
+        className={cx('size-2 shrink-0 rounded-full', !color && 'border border-line')}
+        style={color ? dotStyle(color) : undefined}
+      />
+      <span className="min-w-0 truncate">{card.title}</span>
+    </button>
   )
 }
 
