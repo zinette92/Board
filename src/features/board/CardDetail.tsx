@@ -112,6 +112,15 @@ function CardDetailBody({
   inline: boolean
 }) {
   const store = useStore()
+  /**
+   * Carte ET plan de travail à l'écran, côte à côte.
+   *
+   * C'est la fiche posée dans la colonne qui le permet : elle a la largeur
+   * d'un bureau, et on ne découpe pas un chantier sans voir la tâche qu'il
+   * découpe. En fenêtre la place manque — c'est alors l'un OU l'autre, par la
+   * barre du bas.
+   */
+  const split = inline
   const goal = card.goalId ? store.goals.find((item) => item.id === card.goalId) : undefined
   const boardLists = store.lists
     .filter((item) => item.boardId === card.boardId && item.archivedAt === null)
@@ -429,6 +438,18 @@ function CardDetailBody({
   saveRef.current = saveWorkPages
   useEffect(() => () => saveRef.current(), [])
 
+  /*
+   * En fenêtre, le carnet s'enregistre en quittant le plan. Dans la colonne,
+   * il n'y a plus de « quitter » : la fiche reste ouverte tant qu'on ne change
+   * pas d'onglet, et un rechargement emporterait tout ce qui a été écrit. On
+   * enregistre donc peu après la dernière frappe.
+   */
+  useEffect(() => {
+    if (!split) return
+    const timer = setTimeout(() => saveRef.current(), 1500)
+    return () => clearTimeout(timer)
+  }, [pages, split])
+
   /** Champs d'ajout, par checklist. Non contrôlés : voir `submitItemForm`. */
   const itemInputs = useRef<Record<ID, HTMLInputElement | null>>({})
 
@@ -685,9 +706,34 @@ function CardDetailBody({
   )
 
   const body = (
-      <div className="flex flex-col gap-6 pb-1">
-        {planMode ? (
-          <div className="flex flex-col gap-2">
+      <div
+        className={cx(
+          'pb-1',
+          // Deux colonnes seulement là où elles tiennent. Sous 1280 px on
+          // reste en pile : la barre du bas y est `sticky`, et une grille lui
+          // volerait le bloc englobant dont elle a besoin pour coller.
+          split
+            ? 'flex flex-col gap-6 xl:grid xl:items-start xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]'
+            : 'flex flex-col gap-6',
+        )}
+      >
+        {planMode || split ? (
+          <div
+            className={cx(
+              'flex flex-col gap-2',
+              // Le plan à droite de la carte, et non avant elle : il la
+              // détaille, il ne la précède pas.
+              split && 'order-2 xl:border-l xl:border-line xl:pl-6',
+              // Sous 1280 px, le bureau n'a pas la place de deux colonnes :
+              // on retombe sur la bascule d'avant, carte OU plan.
+              split && !planMode && 'hidden xl:flex',
+            )}
+          >
+            {split ? (
+              <span className="text-xs font-semibold tracking-wide text-muted uppercase">
+                Plan de travail
+              </span>
+            ) : null}
             {/* Les pages du carnet : un gros chantier se découpe. */}
             <div className="flex flex-wrap items-center gap-1">
               {pages.map((page) => (
@@ -709,6 +755,13 @@ function CardDetailBody({
                 + Page
               </Button>
             </div>
+
+            {split && pages.length === 0 ? (
+              <p className="py-2 text-xs leading-snug text-muted">
+                Rien d'écrit pour l'instant. « + Page » ouvre le carnet : c'est là que se
+                découpe le chantier, à côté de la tâche.
+              </p>
+            ) : null}
 
             {current ? (
               <>
@@ -827,8 +880,15 @@ function CardDetailBody({
         ) : null}
 
         {/* Masqué, pas démonté : une description en cours d'écriture, une
-            checklist à moitié saisie, tout est retrouvé tel quel au retour. */}
-        <div className={cx('flex flex-col gap-6', planMode && 'hidden')}>
+            checklist à moitié saisie, tout est retrouvé tel quel au retour.
+            Côte à côte, rien ne se masque — les deux sont là. */}
+        <div
+          className={cx(
+            'flex flex-col gap-6',
+            planMode && (split ? 'hidden xl:flex' : 'hidden'),
+            split && 'order-1 min-w-0',
+          )}
+        >
         {/* Rangée d'ajout : fait naître les sections encore vides, à la Trello. */}
         <div className="flex flex-wrap items-center gap-1.5">
           {!show.due ? (
@@ -1556,8 +1616,17 @@ function CardDetailBody({
         {/* Barre du bas : une seule chose à l'écran à la fois, la carte OU le
             plan. Même parti pris que la barre du tableau — des icônes au
             trait, pas du texte. Collante : elle reste atteignable sur une
-            fiche longue. */}
-        <div className="sticky bottom-0 -mx-4 -mb-5 mt-1 flex items-center justify-center gap-1 rounded-b-xl border-t border-line bg-surface px-4 py-2">
+            fiche longue. Côte à côte, elle n'a plus rien à faire basculer. */}
+        <div
+          className={cx(
+            'sticky bottom-0 -mx-4 -mb-5 mt-1 flex items-center justify-center gap-1 rounded-b-xl border-t border-line bg-surface px-4 py-2',
+            // Côte à côte, elle n'a plus rien à faire basculer — mais sous
+            // 1280 px les deux ne tiennent pas, et elle reprend son office.
+            // `order-3` : en grille, l'ordre par défaut la mettrait AVANT la
+            // carte et le plan, qui portent le leur.
+            split && 'order-3 xl:hidden',
+          )}
+        >
           {CARD_TABS.map(([tab, label]) => {
             const active = tab === 'plan' ? planMode : !planMode
             return (
