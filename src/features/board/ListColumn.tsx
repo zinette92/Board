@@ -193,8 +193,11 @@ export function ListColumn({
         'relative flex max-h-full shrink-0 flex-col rounded-xl border',
         // Le bureau porte une fiche entière, carte et plan de travail côte à
         // côte : il lui faut la place des deux, et non celle d'une colonne de
-        // vignettes. `max-w-full` le ramène dans l'écran quand il manque.
-        focus ? 'w-[72rem] max-w-full' : 'w-72',
+        // vignettes. 80rem = la largeur de la fiche déployée (48rem) + le plan
+        // à côté, pour que la carte garde EXACTEMENT l'allure qu'elle a dans
+        // la modale (demande user). `max-w-full` le ramène dans l'écran quand
+        // il manque.
+        focus ? 'w-[80rem] max-w-full' : 'w-72',
         !list.color && !hasWallpaper && 'bg-surface-2',
         isOver ? 'border-accent' : 'border-line',
         sortable.isDragging && 'opacity-50',

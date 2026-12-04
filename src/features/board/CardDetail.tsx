@@ -148,6 +148,15 @@ function CardDetailBody({
   const [planMode, setPlanMode] = useState(false)
   /** Panneau « 🔗 Tâches » ouvert : on choisit ce que la page détaille. */
   const [linking, setLinking] = useState(false)
+  /**
+   * Les actions d'une page du carnet sont au clic droit sur son onglet, et non
+   * sur une ligne de boutons sous la barre : cette ligne répétait le titre de
+   * l'onglet juste au-dessus et volait de la largeur à l'éditeur (demande
+   * user).
+   */
+  const [pageMenu, setPageMenu] = useState<{ pageId: ID; x: number; y: number } | null>(null)
+  /** Onglet dont le titre se saisit : son champ remplace l'onglet sur place. */
+  const [renaming, setRenaming] = useState<ID | null>(null)
   const planModeRef = useRef(planMode)
   planModeRef.current = planMode
   /** Champs de saisie d'étape ouverts, par checklist. */
@@ -276,6 +285,8 @@ function CardDetailBody({
   const openSection = (key: string) => setOpened((prev) => ({ ...prev, [key]: true }))
   /** La page du carnet actuellement ouverte, s'il y en a une. */
   const current = pages.find((page) => page.id === activePage)
+  /** La page visée par le menu du clic droit — pas forcément l'ouverte. */
+  const menuPage = pageMenu ? pages.find((page) => page.id === pageMenu.pageId) : undefined
 
   const addChecklist = async () => {
     const created = await store.addChecklist(card.id)
@@ -712,8 +723,13 @@ function CardDetailBody({
           // Deux colonnes seulement là où elles tiennent. Sous 1280 px on
           // reste en pile : la barre du bas y est `sticky`, et une grille lui
           // volerait le bloc englobant dont elle a besoin pour coller.
+          //
+          // 46rem pour la carte : la largeur qu'elle a dans la fiche déployée
+          // (modale `max-w-3xl`, moins ses marges). Même identité visuelle
+          // d'un cadre à l'autre, et c'est le plan qui prend ce qui reste.
+          // `minmax(0, …)` la laisse rétrécir quand l'écran manque.
           split
-            ? 'flex flex-col gap-6 xl:grid xl:items-start xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]'
+            ? 'flex flex-col gap-6 xl:grid xl:items-start xl:grid-cols-[minmax(0,46rem)_minmax(0,1fr)]'
             : 'flex flex-col gap-6',
         )}
       >
@@ -736,25 +752,78 @@ function CardDetailBody({
             ) : null}
             {/* Les pages du carnet : un gros chantier se découpe. */}
             <div className="flex flex-wrap items-center gap-1">
-              {pages.map((page) => (
-                <button
-                  key={page.id}
-                  type="button"
-                  onClick={() => setActivePage(page.id)}
-                  className={cx(
-                    'h-7 max-w-44 truncate rounded-md border px-2 text-xs font-medium transition-colors',
-                    page.id === activePage
-                      ? 'border-accent bg-accent/10 text-ink'
-                      : 'border-line text-muted hover:border-accent/60 hover:text-ink',
-                  )}
-                >
-                  {page.title.trim() || 'Sans titre'}
-                </button>
-              ))}
+              {pages.map((page) =>
+                renaming === page.id ? (
+                  <input
+                    key={page.id}
+                    autoFocus
+                    defaultValue={page.title}
+                    placeholder="Titre de la page"
+                    onBlur={(event) => {
+                      const title = event.currentTarget.value.trim()
+                      if (title && title !== page.title) touchPage(page.id, { title })
+                      setRenaming(null)
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') event.currentTarget.blur()
+                      if (event.key === 'Escape') {
+                        // Échap annule la saisie — et ne referme pas la fiche.
+                        event.stopPropagation()
+                        event.currentTarget.value = page.title
+                        event.currentTarget.blur()
+                      }
+                    }}
+                    className="h-7 w-44 rounded-md border border-accent bg-surface px-2 text-xs font-medium text-ink focus:outline-none"
+                  />
+                ) : (
+                  <button
+                    key={page.id}
+                    type="button"
+                    onClick={() => setActivePage(page.id)}
+                    // Clic droit : renommer, rattacher des étapes, supprimer.
+                    onContextMenu={(event) => {
+                      event.preventDefault()
+                      setActivePage(page.id)
+                      setPageMenu({ pageId: page.id, x: event.clientX, y: event.clientY })
+                    }}
+                    title={`${page.title.trim() || 'Sans titre'} — clic droit : renommer, étapes, supprimer`}
+                    className={cx(
+                      'h-7 max-w-44 truncate rounded-md border px-2 text-xs font-medium transition-colors',
+                      page.id === activePage
+                        ? 'border-accent bg-accent/10 text-ink'
+                        : 'border-line text-muted hover:border-accent/60 hover:text-ink',
+                    )}
+                  >
+                    {page.title.trim() || 'Sans titre'}
+                  </button>
+                ),
+              )}
               <Button size="sm" variant="ghost" onClick={() => addPage(`Page ${pages.length + 1}`)}>
                 + Page
               </Button>
             </div>
+
+            {pageMenu && menuPage ? (
+              <PageMenu
+                page={menuPage}
+                linked={allItems.filter((entry) => entry.item.pageId === menuPage.id).length}
+                x={pageMenu.x}
+                y={pageMenu.y}
+                onClose={() => setPageMenu(null)}
+                onRename={() => {
+                  setPageMenu(null)
+                  setRenaming(menuPage.id)
+                }}
+                onLink={() => {
+                  setPageMenu(null)
+                  setLinking(true)
+                }}
+                onDelete={() => {
+                  setPageMenu(null)
+                  removePage(menuPage.id)
+                }}
+              />
+            ) : null}
 
             {split && pages.length === 0 ? (
               <p className="py-2 text-xs leading-snug text-muted">
@@ -765,38 +834,24 @@ function CardDetailBody({
 
             {current ? (
               <>
-                <div className="flex items-center gap-2">
-                  <InlineEdit
-                    value={current.title}
-                    onSubmit={(title) => touchPage(current.id, { title })}
-                    className="text-sm font-semibold"
-                    placeholder="Titre de la page"
-                  />
-                  <Button
-                    size="sm"
-                    className="ml-auto"
-                    variant={linking ? 'primary' : 'subtle'}
-                    onClick={() => setLinking(!linking)}
-                  >
-                    🔗 Tâches{' '}
-                    {allItems.filter((entry) => entry.item.pageId === current.id).length || ''}
-                  </Button>
-                  <ConfirmButton
-                    size="sm"
-                    confirmLabel="Supprimer la page ?"
-                    onConfirm={() => removePage(current.id)}
-                  >
-                    Supprimer
-                  </ConfirmButton>
-                </div>
-
                 {/*
                  * Rattacher des étapes à la page. Une étape n'appartient qu'à
                  * une page : cocher ici la reprend à celle qui la détenait,
                  * et la ligne le dit avant qu'on clique.
+                 *
+                 * Ouvert par le clic droit sur l'onglet, le panneau porte son
+                 * propre « ✕ » : plus aucun bouton au-dessus ne le referme.
                  */}
                 {linking ? (
                   <div className="flex flex-col gap-1 rounded-lg border border-line bg-surface-2/50 p-2">
+                    <div className="mb-1 flex items-center justify-between gap-2 px-1">
+                      <span className="min-w-0 truncate text-[11px] font-semibold text-muted">
+                        Étapes rattachées à « {current.title.trim() || 'Sans titre'} »
+                      </span>
+                      <IconButton label="Fermer" onClick={() => setLinking(false)}>
+                        ✕
+                      </IconButton>
+                    </div>
                     {allItems.length === 0 ? (
                       <span className="px-1 text-xs text-muted">
                         Cette carte n'a pas encore d'étape de checklist.
@@ -1663,7 +1718,7 @@ function CardDetailBody({
   if (inline) {
     return (
       <div ref={frame} className="flex min-h-0 w-full flex-col">
-        <div className="border-b border-line px-4 pt-1 pb-3">{header}</div>
+        <div className="border-b border-line px-4 pt-2 pb-3">{header}</div>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-5">{body}</div>
       </div>
     )
@@ -1954,5 +2009,87 @@ function Section({
       </div>
       <div className="pl-[1.875rem]">{children}</div>
     </section>
+  )
+}
+
+/**
+ * Les actions d'une page du carnet, au clic droit sur son onglet.
+ *
+ * C'était une ligne de boutons sous la barre d'onglets : le titre de la page
+ * y était répété alors que l'onglet juste au-dessus le portait déjà, et la
+ * ligne mangeait la largeur de l'éditeur (demande user). Ici il faut venir
+ * les chercher, et le nombre d'étapes rattachées est écrit sur le bouton —
+ * c'est ce qui se détache avec la page.
+ *
+ * Porté dans `document.body` : dans le bureau d'ONGOING le plan vit dans un
+ * conteneur qui défile, et un `fixed` y serait collé au conteneur.
+ */
+function PageMenu({
+  page,
+  linked,
+  x,
+  y,
+  onClose,
+  onRename,
+  onLink,
+  onDelete,
+}: {
+  page: WorkPage
+  linked: number
+  x: number
+  y: number
+  onClose: () => void
+  onRename: () => void
+  onLink: () => void
+  onDelete: () => void
+}) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      // En capture : l'Échap referme le menu, pas la fiche derrière lui.
+      event.stopPropagation()
+      onClose()
+    }
+    document.addEventListener('keydown', onKey, { capture: true })
+    return () => document.removeEventListener('keydown', onKey, { capture: true })
+  }, [onClose])
+
+  return createPortal(
+    <>
+      {/* Voile transparent : un clic hors du menu le referme. */}
+      <div className="fixed inset-0 z-[60]" onMouseDown={onClose} onContextMenu={onClose} />
+      <div
+        className="fixed z-[61] w-60 rounded-xl border border-line bg-surface p-3 shadow-xl"
+        // Collé au curseur, puis ramené dans l'écran s'il déborde en bas.
+        style={{ left: Math.min(x, Math.max(8, window.innerWidth - 248)), top: Math.min(y, Math.max(8, window.innerHeight - 200)) }}
+      >
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <span className="min-w-0 truncate text-xs font-semibold text-muted">
+            Page « {page.title.trim() || 'Sans titre'} »
+          </span>
+          <IconButton label="Fermer" onClick={onClose}>
+            ✕
+          </IconButton>
+        </div>
+
+        <Button size="sm" variant="subtle" className="w-full" onClick={onRename}>
+          Renommer
+        </Button>
+        <Button size="sm" variant="subtle" className="mt-1.5 w-full" onClick={onLink}>
+          🔗 Étapes rattachées{linked ? ` (${linked})` : ''}
+        </Button>
+
+        <div className="my-2 border-t border-line" />
+
+        <ConfirmButton
+          className="w-full"
+          confirmLabel="Supprimer la page — définitif"
+          onConfirm={onDelete}
+        >
+          Supprimer cette page
+        </ConfirmButton>
+      </div>
+    </>,
+    document.body,
   )
 }
