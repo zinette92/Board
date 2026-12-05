@@ -724,13 +724,13 @@ function CardDetailBody({
           // reste en pile : la barre du bas y est `sticky`, et une grille lui
           // volerait le bloc englobant dont elle a besoin pour coller.
           //
-          // Deux tiers / un tiers (demande user) : le plan garde toujours sa
-          // part, quelle que soit la largeur réelle du bureau. Une colonne de
-          // carte figée en rem affamait le plan dès que l'écran manquait — sa
-          // barre d'outils se repliait sur trois rangs pour une zone
-          // d'écriture large comme un doigt.
+          // 60 / 40 (demande user) : le plan garde toujours sa part, quelle
+          // que soit la largeur réelle du bureau. Une colonne de carte figée
+          // en rem affamait le plan dès que l'écran manquait — sa barre
+          // d'outils se repliait sur trois rangs pour une zone d'écriture
+          // large comme un doigt.
           split
-            ? 'flex flex-col gap-6 xl:grid xl:items-start xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]'
+            ? 'flex flex-col gap-6 xl:grid xl:items-start xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]'
             : 'flex flex-col gap-6',
         )}
       >
