@@ -138,6 +138,12 @@ export type Store = {
   moveCard: (id: ID, toListId: ID, targetIndex: number) => Promise<void>
   moveCardBetween: (id: ID, toListId: ID, beforeId: ID | null, afterId: ID | null) => Promise<void>
   /**
+   * Envoie une carte dans la liste de ce nom, sur le tableau de la carte —
+   * créée au besoin, comme toute destination désignée par nom. `at` dit où
+   * elle se pose : en tête ou en queue.
+   */
+  sendCardTo: (id: ID, listName: string, at: 'start' | 'end') => Promise<void>
+  /**
    * Coche ou décoche le rond « terminée ». Cocher renvoie la carte en tête de
    * DONE ; décocher la laisse où elle est.
    */
@@ -754,6 +760,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const before = beforeId ? current.cards.find((item) => item.id === beforeId) : undefined
         const after = afterId ? current.cards.find((item) => item.id === afterId) : undefined
         await placeCard(card, toListId, positionBetween(before?.position, after?.position))
+      },
+
+      sendCardTo: async (id, listName, at) => {
+        const card = snap().cards.find((item) => item.id === id)
+        if (!card) return
+        const target = await listNamed(card.boardId, listName)
+        if (target.id === card.listId) return
+        // `placeCardAtIndex` borne l'index : « très loin » = dernière place.
+        await placeCardAtIndex(card, target.id, at === 'start' ? 0 : Number.MAX_SAFE_INTEGER)
       },
 
       /**

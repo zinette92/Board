@@ -17,6 +17,7 @@ import {
   cx,
 } from '../../components/ui'
 import { nowIso } from '../../lib/id'
+import { LIST_TODAY } from '../../lib/lists'
 import { LABEL_COLOR_NAMES, dotStyle, listTintStyle } from '../../lib/palette'
 import { isSeparator } from '../../lib/separator'
 import { useStore } from '../../lib/state'
@@ -148,8 +149,18 @@ export function ListColumn({
     setDraft('')
     setPicking(null)
     setComposing(false)
-    // Titre validé → la fiche s'ouvre aussitôt pour compléter la carte.
-    if (created) onOpenCard(created.id)
+    if (!created) return
+    // Titre validé → la carte s'ouvre aussitôt pour être complétée : sur le
+    // bureau, c'est son onglet qui prend la main, comme un nouvel onglet de
+    // navigateur ; ailleurs, la fiche.
+    if (focus) setOpenTab(created.id)
+    else onOpenCard(created.id)
+  }
+
+  const closeComposer = () => {
+    setDraft('')
+    setPicking(null)
+    setComposing(false)
   }
 
   const submitDraft = async () => {
@@ -172,6 +183,45 @@ export function ListColumn({
     }
     await create(title)
   }
+
+  /**
+   * Le champ de création. En pied de colonne d'ordinaire ; sur le bureau, sous
+   * les onglets, ouvert par leur « + » (demande user : on ajoute une tâche là
+   * où sont les tâches, comme un onglet de navigateur).
+   */
+  const composer =
+    picking !== null ? (
+      <LabelGrid
+        hint={`Étiquette de « ${picking} » ?`}
+        onPick={(labelId) => void create(picking, labelId)}
+        onCancel={() => setPicking(null)}
+      />
+    ) : composing ? (
+      <div className="flex flex-col gap-1.5">
+        <TextArea
+          autoFocus
+          rows={2}
+          value={draft}
+          placeholder="Titre de la tâche…"
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.shiftKey) {
+              event.preventDefault()
+              void submitDraft()
+            }
+            if (event.key === 'Escape') closeComposer()
+          }}
+        />
+        <div className="flex items-center gap-1.5">
+          <Button variant="primary" size="sm" onClick={() => void submitDraft()}>
+            Ajouter
+          </Button>
+          <Button variant="ghost" size="sm" onClick={closeComposer}>
+            Annuler
+          </Button>
+        </div>
+      </div>
+    ) : null
 
   /* Les onglets du bureau : les vraies tâches, sans les traits de séparation
      — un séparateur n'a rien à ouvrir. La carte montrée est celle qu'on a
@@ -250,9 +300,22 @@ export function ListColumn({
                     .map((id) => labelsById.get(id))
                     .find((label) => label !== undefined)?.color}
                   onPick={() => setOpenTab(card.id)}
+                  // Retirée du bureau : en tête de TODAY, là où l'on repuise
+                  // la journée — pas au fond d'une liste où on l'oublierait.
+                  onSendBack={() => void store.sendCardTo(card.id, LIST_TODAY, 'start')}
                 />
               ))}
             </SortableContext>
+            <IconButton
+              label="Nouvelle tâche"
+              className={cx('text-base', composer && 'bg-accent/15 text-accent')}
+              onClick={() => {
+                if (composer) closeComposer()
+                else setComposing(true)
+              }}
+            >
+              +
+            </IconButton>
             {shown ? (
               <IconButton
                 label="Ouvrir la fiche en grand"
@@ -263,6 +326,11 @@ export function ListColumn({
               </IconButton>
             ) : null}
           </div>
+          {composer ? (
+            <div className="border-b border-line px-3 py-2">
+              <div className="max-w-md">{composer}</div>
+            </div>
+          ) : null}
           {shown ? (
             <div className="min-h-0 flex-1 overflow-y-auto">
               {/* `key` : changer d'onglet reconstruit la fiche, sinon les
@@ -309,59 +377,21 @@ export function ListColumn({
       </div>
       )}
 
-      <div className="p-2 pt-1">
-        {picking !== null ? (
-          <LabelGrid
-            hint={`Étiquette de « ${picking} » ?`}
-            onPick={(labelId) => void create(picking, labelId)}
-            onCancel={() => setPicking(null)}
-          />
-        ) : composing ? (
-          <div className="flex flex-col gap-1.5">
-            <TextArea
-              autoFocus
-              rows={2}
-              value={draft}
-              placeholder="Titre de la tâche…"
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && !event.shiftKey) {
-                  event.preventDefault()
-                  void submitDraft()
-                }
-                if (event.key === 'Escape') {
-                  setDraft('')
-                  setComposing(false)
-                }
-              }}
-            />
-            <div className="flex items-center gap-1.5">
-              <Button variant="primary" size="sm" onClick={() => void submitDraft()}>
-                Ajouter
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setDraft('')
-                  setComposing(false)
-                }}
-              >
-                Annuler
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="w-full justify-start"
-            onClick={() => setComposing(true)}
-          >
-            + Ajouter une tâche
-          </Button>
-        )}
-      </div>
+      {/* Sur le bureau, on ajoute par le « + » des onglets : pas de pied. */}
+      {focus ? null : (
+        <div className="p-2 pt-1">
+          {composer ?? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="w-full justify-start"
+              onClick={() => setComposing(true)}
+            >
+              + Ajouter une tâche
+            </Button>
+          )}
+        </div>
+      )}
     </section>
   )
 }
@@ -378,28 +408,32 @@ function DeskTab({
   active,
   color,
   onPick,
+  onSendBack,
 }: {
   card: Card
   active: boolean
   /** Couleur de la première étiquette, pour la pastille. */
   color?: string
   onPick: () => void
+  /** La croix du survol : la carte quitte le bureau et repart dans TODAY. */
+  onSendBack: () => void
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: card.id,
     data: { type: 'card', listId: card.listId },
   })
 
+  // Un `div` et non un `button` : la croix en est un, et un bouton ne se
+  // pose pas dans un autre. `attributes` lui donne déjà rôle et tabulation.
   return (
-    <button
+    <div
       ref={setNodeRef}
-      type="button"
       data-card-id={card.id}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       onClick={onPick}
       title={card.title}
       className={cx(
-        'flex max-w-52 min-w-0 cursor-grab items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-semibold transition-colors active:cursor-grabbing',
+        'group flex max-w-52 min-w-0 cursor-grab items-center gap-1.5 rounded-lg border py-1 pr-1 pl-2 text-xs font-semibold transition-colors active:cursor-grabbing',
         active
           ? 'border-accent/50 bg-accent/15 text-accent'
           : 'border-transparent text-muted hover:bg-surface hover:text-ink',
@@ -408,6 +442,15 @@ function DeskTab({
       )}
       {...attributes}
       {...listeners}
+      // Les `listeners` portent peut-être leur propre `onKeyDown` : on le
+      // chaîne au lieu de l'écraser, comme sur les vignettes.
+      onKeyDown={(event) => {
+        listeners?.onKeyDown?.(event)
+        if (event.key === 'Enter') {
+          event.preventDefault()
+          onPick()
+        }
+      }}
     >
       <span
         aria-hidden
@@ -415,7 +458,28 @@ function DeskTab({
         style={color ? dotStyle(color) : undefined}
       />
       <span className="min-w-0 truncate">{card.title}</span>
-    </button>
+      {/*
+       * Invisible hors survol, mais toujours là : un bouton qui naîtrait au
+       * survol élargirait l'onglet, et la barre se replierait sous le
+       * pointeur — exactement le genre de va-et-vient de géométrie qui
+       * faisait boucler le glisser-déposer de la réserve.
+       */}
+      <button
+        type="button"
+        title="Renvoyer dans TODAY"
+        aria-label={`Renvoyer « ${card.title} » dans TODAY`}
+        onPointerDown={(event) => event.stopPropagation()}
+        onMouseDown={(event) => event.stopPropagation()}
+        onKeyDown={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation()
+          onSendBack()
+        }}
+        className="grid size-4 shrink-0 place-items-center rounded text-[10px] leading-none text-muted no-underline opacity-0 transition-opacity group-hover:opacity-100 hover:bg-danger/15 hover:text-danger focus-visible:opacity-100"
+      >
+        ✕
+      </button>
+    </div>
   )
 }
 

@@ -12,7 +12,7 @@ import {
   cx,
 } from '../../components/ui'
 import { nowIso } from '../../lib/id'
-import { isTomorrowList } from '../../lib/lists'
+import { LIST_ONGOING } from '../../lib/lists'
 import { isSeparator } from '../../lib/separator'
 import { useStore } from '../../lib/state'
 import type { Card, Goal, ID, Label, List } from '../../lib/types'
@@ -234,11 +234,6 @@ export function PoolPanel({
       </div>
 
       <div ref={setDropRef} className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
-        {active && isTomorrowList(active) ? (
-          <p className="mb-2 rounded-lg border border-line bg-surface/60 px-2 py-1.5 text-[11px] leading-snug text-muted">
-            À minuit, ces tâches passent dans TODAY — dans cet ordre.
-          </p>
-        ) : null}
         <SortableContext items={cards.map((card) => card.id)} strategy={verticalListSortingStrategy}>
           <div className="flex flex-col gap-1.5">
             {cards.map((card) =>
@@ -254,6 +249,9 @@ export function PoolPanel({
                   goal={card.goalId ? goalsById.get(card.goalId) : undefined}
                   onOpen={() => onOpenCard(card.id)}
                   onToggleDone={() => void store.setCardDone(card.id, card.doneAt === null)}
+                  // En queue d'ONGOING : un nouvel onglet à droite, sans
+                  // changer celui qu'on a sous les yeux.
+                  onSendOngoing={() => void store.sendCardTo(card.id, LIST_ONGOING, 'end')}
                 />
               ),
             )}

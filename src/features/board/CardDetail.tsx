@@ -1650,6 +1650,20 @@ function CardDetailBody({
           </Section>
         ) : null}
 
+        {/* Au pied de la carte, sur le bureau : une checklist de plus pour la
+            carte ouverte. Pas une tâche — elle se crée par le « + » des
+            onglets (demande user). */}
+        {inline ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="self-start"
+            onClick={() => void addChecklist()}
+          >
+            + Ajouter une checklist
+          </Button>
+        ) : null}
+
         <input
           ref={fileInput}
           type="file"

@@ -90,6 +90,7 @@ export function CardFace({
   dragging,
   onToggleDone,
   onToggleWaiting,
+  onSendOngoing,
   planTitle,
 }: {
   card: Card
@@ -100,6 +101,12 @@ export function CardFace({
   onToggleDone?: () => void
   /** Absent (aperçu de drag) : le sablier est décoratif. */
   onToggleWaiting?: () => void
+  /**
+   * Présent : une flèche en haut à droite envoie la carte dans ONGOING, sans
+   * la faire glisser jusqu'au milieu de l'écran (demande user). Seule la
+   * réserve la passe : c'est d'elle qu'on puise le travail en cours.
+   */
+  onSendOngoing?: () => void
   /**
    * Présent : une poignée apparaît au survol, pour glisser la carte dans le
    * rail d'agenda. Absente de l'aperçu de glissement, qui n'est qu'une image.
@@ -115,8 +122,9 @@ export function CardFace({
     <article
       className={cx(
         'group relative rounded-lg border border-line bg-surface px-2.5 py-2 text-left shadow-sm transition-colors',
-        // Réserve la place du sablier pour que les étiquettes ne passent pas dessous.
-        card.waiting && 'pr-7',
+        // Réserve la place du sablier et de la flèche, pour que les
+        // étiquettes et le titre ne passent pas dessous.
+        card.waiting && onSendOngoing ? 'pr-11' : (card.waiting || onSendOngoing) && 'pr-7',
         dragging ? 'rotate-1 shadow-lg' : 'hover:border-accent/50',
       )}
     >
@@ -162,6 +170,25 @@ export function CardFace({
             }}
           >
             ⏳
+          </button>
+        ) : null}
+
+        {onSendOngoing ? (
+          <button
+            type="button"
+            title="Envoyer dans ONGOING"
+            aria-label="Envoyer dans ONGOING"
+            // Ni ouverture de la fiche, ni début de glissement : la flèche
+            // n'est qu'un bouton.
+            onPointerDown={(event) => event.stopPropagation()}
+            onMouseDown={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.stopPropagation()
+              onSendOngoing()
+            }}
+            className="grid size-5 place-items-center rounded text-sm leading-none text-muted transition-colors hover:bg-accent/10 hover:text-accent"
+          >
+            →
           </button>
         ) : null}
       </div>
@@ -278,12 +305,15 @@ export function CardTile({
   goal,
   onOpen,
   onToggleDone,
+  onSendOngoing,
 }: {
   card: Card
   labels: Label[]
   goal: Goal | undefined
   onOpen: () => void
   onToggleDone: () => void
+  /** Voir [[CardFace]] : la flèche vers ONGOING, réservée à la réserve. */
+  onSendOngoing?: () => void
 }) {
   const store = useStore()
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -351,6 +381,7 @@ export function CardTile({
         goal={goal}
         onToggleDone={onToggleDone}
         onToggleWaiting={() => void store.setCardWaiting(card.id, false)}
+        onSendOngoing={onSendOngoing}
       />
     </div>
   )
