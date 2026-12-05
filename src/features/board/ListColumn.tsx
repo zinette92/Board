@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useDroppable } from '@dnd-kit/core'
 import {
   SortableContext,
@@ -10,21 +10,18 @@ import { CSS } from '@dnd-kit/utilities'
 
 import {
   Button,
-  ConfirmButton,
   IconButton,
   InlineEdit,
   TextArea,
   cx,
 } from '../../components/ui'
-import { nowIso } from '../../lib/id'
 import { LIST_TODAY } from '../../lib/lists'
-import { LABEL_COLOR_NAMES, dotStyle, listTintStyle } from '../../lib/palette'
+import { dotStyle, listTintStyle } from '../../lib/palette'
 import { isSeparator } from '../../lib/separator'
 import { useStore } from '../../lib/state'
 import { CardDetail } from './CardDetail'
 import { LabelGrid } from './LabelGrid'
 import { SeparatorTile } from './CardTile'
-import { LABEL_COLORS } from '../../lib/types'
 import type { Card, Goal, ID, Label, List } from '../../lib/types'
 import { CardTile } from './CardTile'
 
@@ -60,7 +57,6 @@ export function ListColumn({
   const store = useStore()
   const [composing, setComposing] = useState(false)
   const [draft, setDraft] = useState('')
-  const [menuOpen, setMenuOpen] = useState(false)
   /**
    * Titre validé, étiquette pas encore choisie : la grille prend la place du
    * champ. La carte ne naît qu'une fois l'étiquette désignée — c'est ce qui
@@ -277,12 +273,7 @@ export function ListColumn({
             ⇥⇤
           </IconButton>
         )}
-        <IconButton label="Actions de la liste" onClick={() => setMenuOpen((open) => !open)}>
-          ⋯
-        </IconButton>
       </header>
-
-      {menuOpen ? <ListMenu list={list} onClose={() => setMenuOpen(false)} /> : null}
 
       {/* Le travail en cours ne se lit pas en vignettes : la carte s'ouvre
           ici même, et les onglets passent de l'une à l'autre. Ailleurs, la
@@ -420,7 +411,9 @@ function DeskTab({
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: card.id,
-    data: { type: 'card', listId: card.listId },
+    // `tab` : l'aperçu qui suit le pointeur reste un onglet, et non la carte
+    // entière ([[features/board/BoardView.tsx]]).
+    data: { type: 'card', listId: card.listId, tab: true },
   })
 
   // Un `div` et non un `button` : la croix en est un, et un bouton ne se
@@ -480,94 +473,5 @@ function DeskTab({
         ✕
       </button>
     </div>
-  )
-}
-
-/**
- * Menu ⋯ de la liste, en popover ancré comme sur Trello. Deux options, pas
- * une de plus : la couleur et l'archivage.
- */
-function ListMenu({ list, onClose }: { list: List; onClose: () => void }) {
-  const store = useStore()
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [onClose])
-
-  return (
-    <>
-      {/* Voile transparent : un clic hors du menu le referme. */}
-      <div className="fixed inset-0 z-40" onMouseDown={onClose} />
-      <div className="absolute top-11 right-1 z-50 w-64 rounded-xl border border-line bg-surface p-3 shadow-xl">
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <span className="min-w-0 truncate text-xs font-semibold text-muted">
-            Liste « {list.name} »
-          </span>
-          <IconButton label="Fermer" onClick={onClose}>
-            ✕
-          </IconButton>
-        </div>
-
-        <span className="mb-1.5 block text-xs font-semibold tracking-wide text-muted uppercase">
-          Couleur
-        </span>
-        <div className="grid grid-cols-4 gap-1.5">
-          {LABEL_COLORS.map((color) => (
-            <button
-              key={color}
-              type="button"
-              title={LABEL_COLOR_NAMES[color]}
-              onClick={() => store.updateList(list.id, { color })}
-              className="grid h-7 place-items-center rounded-md text-xs font-bold text-white/90 transition-transform hover:scale-105"
-              style={dotStyle(color)}
-            >
-              {list.color === color ? '✓' : ''}
-            </button>
-          ))}
-        </div>
-        <Button
-          size="sm"
-          className="mt-1.5 w-full"
-          disabled={list.color === null}
-          onClick={() => store.updateList(list.id, { color: null })}
-        >
-          ✕ Supprimer la couleur
-        </Button>
-
-        <div className="my-2.5 border-t border-line" />
-
-        {/* Liste de modèles : ses cartes deviennent des gabarits, duplicables
-            et programmables. La liste elle-même reste une liste ordinaire. */}
-        <label className="flex cursor-pointer items-start gap-2 px-1 py-1">
-          <input
-            type="checkbox"
-            className="mt-0.5 size-3.5 accent-[var(--accent)]"
-            checked={list.isTemplate}
-            onChange={(event) => store.updateList(list.id, { isTemplate: event.target.checked })}
-          />
-          <span className="text-xs text-muted">
-            <span className="font-medium text-ink">Liste de modèles</span> — ses cartes se
-            dupliquent et peuvent partir dans une autre liste à une date choisie.
-          </span>
-        </label>
-
-        <div className="my-2.5 border-t border-line" />
-
-        <ConfirmButton
-          className="w-full"
-          confirmLabel="Confirmer l'archivage"
-          onConfirm={() => {
-            onClose()
-            void store.updateList(list.id, { archivedAt: nowIso() })
-          }}
-        >
-          Archiver cette liste
-        </ConfirmButton>
-      </div>
-    </>
   )
 }

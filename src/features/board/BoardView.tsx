@@ -40,6 +40,7 @@ import {
   RAIL_GRID_ATTR,
 } from '../calendar/DayRail'
 import { BoardDock, DOCK_DROP_PREFIX, ensureDockList } from './BoardDock'
+import { dotStyle } from '../../lib/palette'
 import { CardFace } from './CardTile'
 import { ListColumn } from './ListColumn'
 import { PoolPanel } from './PoolPanel'
@@ -107,6 +108,12 @@ function overRail(x: number, y: number): boolean {
 export function BoardView({ board, onOpenCard }: { board: Board; onOpenCard: (id: ID) => void }) {
   const store = useStore()
   const [activeId, setActiveId] = useState<UniqueIdentifier | null>(null)
+  /**
+   * Le geste est parti d'un onglet du bureau. Noté au départ, et non relu en
+   * route : sortie d'ONGOING, la carte redevient une vignette dans la liste
+   * survolée, et l'aperçu changerait de forme sous le pointeur.
+   */
+  const [dragFromTab, setDragFromTab] = useState(false)
   /** Arrangement provisoire pendant un glissement, pour voir la carte changer de colonne en direct. */
   const [dragArrangement, setDragArrangement] = useState<Arrangement | null>(null)
   /**
@@ -303,6 +310,7 @@ export function BoardView({ board, onOpenCard }: { board: Board; onOpenCard: (id
 
   const onDragStart = (event: DragStartEvent) => {
     setActiveId(event.active.id)
+    setDragFromTab(event.active.data.current?.tab === true)
     if (event.active.data.current?.type !== 'card') return
     setDragArrangement(baseArrangement)
     const dragged = cardsById.get(String(event.active.id))
@@ -507,7 +515,23 @@ export function BoardView({ board, onOpenCard }: { board: Board; onOpenCard: (id
         </div>
 
         <DragOverlay dropAnimation={null}>
-          {activeCard ? (
+          {activeCard && dragFromTab ? (
+            // Un onglet qu'on déplace reste un onglet : pas la peine de faire
+            // surgir la carte entière (demande user).
+            <div className="flex max-w-52 items-center gap-1.5 rounded-lg border border-accent/50 bg-surface px-2 py-1 text-xs font-semibold text-accent shadow-lg">
+              <span
+                aria-hidden
+                className="size-2 shrink-0 rounded-full"
+                style={(() => {
+                  const color = activeCard.labelIds
+                    .map((id) => labelsById.get(id))
+                    .find((label) => label !== undefined)?.color
+                  return color ? dotStyle(color) : undefined
+                })()}
+              />
+              <span className="min-w-0 truncate">{activeCard.title}</span>
+            </div>
+          ) : activeCard ? (
             // Légèrement transparent : on voit le tableau se réorganiser dessous.
             <div className="w-72 opacity-80">
               <CardFace
