@@ -168,6 +168,19 @@ export type Store = {
     origin?: { checklistId: ID; itemId: ID },
   ) => Promise<Card | undefined>
   /**
+   * Met une étape de checklist en attente. La colonne d'attente ne porte que
+   * des cartes : c'est donc la carte de l'étape qui y part, en tête — celle
+   * qui en est déjà née s'il y en a une, sinon une nouvelle, liée à l'étape
+   * comme par « Faire une carte de cette étape ». Cocher la carte cochera
+   * l'étape. Raison et relance sont posées d'emblée (demande user).
+   */
+  holdChecklistItem: (
+    cardId: ID,
+    checklistId: ID,
+    itemId: ID,
+    hold: { reason: string; until: string | null; time: string | null },
+  ) => Promise<void>
+  /**
    * Met la carte en attente, ou l'en retire. La mise en attente l'envoie en
    * haut de WAITING et retient la raison ; la sortie d'attente efface celle-ci
    * et laisse la carte où elle est.
@@ -929,6 +942,64 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         await repo.cards.put(marked)
         apply({ cards: upsert(snap().cards, [next, marked]) })
         return next
+      },
+
+      holdChecklistItem: async (cardId, checklistId, itemId, hold) => {
+        const boardId = snap().cards.find((item) => item.id === cardId)?.boardId
+        if (!boardId) return
+        const target = await listNamed(boardId, LIST_WAITING)
+        // Relu APRÈS l'attente : la liste a pu naître entre-temps, et une
+        // copie prise avant écraserait ce qui a changé dans l'intervalle.
+        const parent = snap().cards.find((item) => item.id === cardId)
+        const step = parent?.checklists
+          .find((list) => list.id === checklistId)
+          ?.items.find((item) => item.id === itemId)
+        if (!parent || !step) return
+        const waitingFields = {
+          waiting: true,
+          waitingReason: hold.reason.trim(),
+          waitingUntil: hold.until,
+          waitingTime: hold.until ? hold.time : null,
+        }
+
+        // Déjà une carte pour cette étape : c'est elle qui attend, pas une
+        // jumelle qu'il faudrait cocher deux fois.
+        const linked = step.cardId
+          ? snap().cards.find((item) => item.id === step.cardId && item.archivedAt === null)
+          : undefined
+        if (linked) {
+          const next: Card = { ...linked, ...waitingFields, updatedAt: nowIso() }
+          await repo.cards.put(next)
+          apply({ cards: upsert(snap().cards, [next]) })
+          if (next.listId !== target.id) await placeCardAtIndex(next, target.id, 0)
+          return
+        }
+
+        const born = makeCard(
+          parent.boardId,
+          target.id,
+          `${parent.title.trim()} : ${step.text.trim()}`,
+          positionAtStart(cardsOfList(target.id).map((item) => item.position)),
+        )
+        // L'étiquette suit, comme pour toute carte née d'une étape.
+        const next: Card = { ...born, labelIds: [...parent.labelIds], ...waitingFields }
+        await repo.cards.put(next)
+        const marked: Card = {
+          ...parent,
+          checklists: parent.checklists.map((list) =>
+            list.id === checklistId
+              ? {
+                  ...list,
+                  items: list.items.map((item) =>
+                    item.id === itemId ? { ...item, cardId: next.id } : item,
+                  ),
+                }
+              : list,
+          ),
+          updatedAt: nowIso(),
+        }
+        await repo.cards.put(marked)
+        apply({ cards: upsert(snap().cards, [next, marked]) })
       },
 
       createCardFromReminder: async (boardId, reminderId, on) => {

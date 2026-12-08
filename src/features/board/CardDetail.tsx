@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import Markdown from 'react-markdown'
@@ -152,6 +152,18 @@ function CardDetailBody({
   const [holding, setHolding] = useState(false)
   const [holdUntil, setHoldUntil] = useState<string | null>(null)
   const [holdTime, setHoldTime] = useState<string | null>(null)
+  /**
+   * Étape en cours de mise en attente : son brouillon (raison, relance)
+   * s'ouvre juste sous elle, une étape à la fois. Rien ne part avant la
+   * validation — même leçon que pour la carte sur le bureau.
+   */
+  const [stepHold, setStepHold] = useState<{
+    checklistId: ID
+    itemId: ID
+    reason: string
+    until: string | null
+    time: string | null
+  } | null>(null)
   /**
    * Le plan de travail n'est pas une section de plus : il REMPLACE la carte.
    * Soit l'un, soit l'autre, jamais les deux à l'écran (demande user).
@@ -375,6 +387,13 @@ function CardDetailBody({
     const reste = pages.filter((page) => page.id !== id)
     setPages(reste)
     if (activePage === id) setActivePage(reste[0]?.id ?? null)
+  }
+
+  const confirmStepHold = async () => {
+    if (!stepHold) return
+    const { checklistId, itemId, reason, until, time } = stepHold
+    setStepHold(null)
+    await store.holdChecklistItem(card.id, checklistId, itemId, { reason, until, time })
   }
 
   const cancelHold = () => {
@@ -1439,9 +1458,26 @@ function CardDetailBody({
                 </div>
               ) : null}
               <ul className="mb-1.5 flex flex-col gap-1">
-                {checklist.items.map((item) => (
+                {checklist.items.map((item) => {
+                  // La carte née de l'étape, si elle attend : l'étape le dit.
+                  const held = item.cardId
+                    ? store.cards.find(
+                        (entry) =>
+                          entry.id === item.cardId &&
+                          entry.archivedAt === null &&
+                          entry.doneAt === null &&
+                          entry.waiting,
+                      )
+                    : undefined
+                  const draft =
+                    stepHold &&
+                    stepHold.checklistId === checklist.id &&
+                    stepHold.itemId === item.id
+                      ? stepHold
+                      : null
+                  return (
+                  <Fragment key={item.id}>
                   <li
-                    key={item.id}
                     draggable
                     title="Glisser pour réordonner, ou vers l'agenda du jour (🗓) pour en faire un créneau"
                     onDragStart={(event) => {
@@ -1578,6 +1614,46 @@ function CardDetailBody({
                     >
                       📄
                     </IconButton>
+                    {held ? (
+                      <span
+                        role="img"
+                        aria-label={
+                          held.waitingReason ? `En attente : ${held.waitingReason}` : 'En attente'
+                        }
+                        title={
+                          held.waitingReason
+                            ? `En attente : ${held.waitingReason}`
+                            : `En attente, dans ${LIST_WAITING}`
+                        }
+                        className="inline-flex size-7 shrink-0 items-center justify-center text-sm"
+                      >
+                        ⏳
+                      </span>
+                    ) : item.done ? null : (
+                      <IconButton
+                        label="Mettre cette étape en attente"
+                        className={cx(
+                          draft
+                            ? 'bg-warn/15'
+                            : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100',
+                        )}
+                        onClick={() =>
+                          setStepHold(
+                            draft
+                              ? null
+                              : {
+                                  checklistId: checklist.id,
+                                  itemId: item.id,
+                                  reason: '',
+                                  until: null,
+                                  time: null,
+                                },
+                          )
+                        }
+                      >
+                        ⏳
+                      </IconButton>
+                    )}
                     <MakeCardButton
                       // Déjà née : l'icône reste visible et le dit, pour ne pas
                       // créer deux fois la même carte sans s'en apercevoir.
@@ -1603,7 +1679,70 @@ function CardDetailBody({
                       ✕
                     </IconButton>
                   </li>
-                ))}
+                  {draft ? (
+                    <li className="mb-1 ml-6 flex flex-col gap-1.5 rounded-lg border border-warn/40 bg-warn/5 p-2">
+                      <TextInput
+                        autoFocus
+                        value={draft.reason}
+                        placeholder="En attente de quoi ? (devis, réponse de…)"
+                        onChange={(event) => {
+                          const reason = event.target.value
+                          setStepHold((prev) => prev && { ...prev, reason })
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') {
+                            event.preventDefault()
+                            void confirmStepHold()
+                          }
+                          if (event.key === 'Escape') {
+                            // Annule le brouillon, sans refermer la fiche.
+                            event.stopPropagation()
+                            setStepHold(null)
+                          }
+                        }}
+                      />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[11px] text-muted">Me relancer le</span>
+                        <DatePicker
+                          day={draft.until}
+                          time={draft.time}
+                          withTime
+                          onSelect={(day, time) =>
+                            setStepHold((prev) => prev && { ...prev, until: day, time })
+                          }
+                          onClear={() =>
+                            setStepHold((prev) => prev && { ...prev, until: null, time: null })
+                          }
+                          trigger={(toggle) => (
+                            <Button size="sm" onClick={toggle}>
+                              📣{' '}
+                              {draft.until
+                                ? `${dueDayFormatter.format(parseDay(draft.until))}${
+                                    draft.time ? ` à ${draft.time}` : ''
+                                  }`
+                                : 'Choisir une date'}
+                            </Button>
+                          )}
+                        />
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Button variant="primary" size="sm" onClick={() => void confirmStepHold()}>
+                          Mettre en attente
+                        </Button>
+                        <Button variant="ghost" size="sm" onClick={() => setStepHold(null)}>
+                          Annuler
+                        </Button>
+                      </div>
+                      <p className="text-[11px] text-muted">
+                        {item.cardId
+                          ? `La carte de cette étape partira dans ${LIST_WAITING}.`
+                          : `Une carte liée à l'étape partira dans ${LIST_WAITING} : la cocher cochera l'étape.`}
+                      </p>
+                    </li>
+                  ) : null}
+                  </Fragment>
+                  )
+                })}
               </ul>
               {adding ? (
                 <form
