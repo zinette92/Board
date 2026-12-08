@@ -394,6 +394,32 @@ export function ListColumn({
  * simple bouton : sans cela, une tâche entrée dans ONGOING n'aurait plus
  * aucun moyen d'en sortir vers la réserve ou l'attente.
  */
+/** Au-delà, le titre d'un onglet se coupe (demande user). */
+const TAB_TITLE_MAX = 40
+
+/**
+ * Le titre tel qu'un onglet l'affiche : entier jusqu'à 40 caractères, coupé
+ * au-delà. Compté en caractères et non en pixels — c'est la règle demandée —,
+ * et par points de code : un emoji ne se coupe pas en deux.
+ */
+export function tabTitle(title: string): string {
+  const chars = Array.from(title)
+  if (chars.length <= TAB_TITLE_MAX) return title
+  return `${chars.slice(0, TAB_TITLE_MAX - 1).join('').trimEnd()}…`
+}
+
+/**
+ * L'avancement d'une carte, pour la barre de son onglet : ses étapes cochées
+ * sur le total, toutes checklists confondues. Sans étape, la carte compte
+ * pour une tâche, faite quand elle est cochée (demande user) — une seule
+ * étape revient au même, 0/1 ou 1/1.
+ */
+function progressOf(card: Card): { done: number; total: number } {
+  const items = card.checklists.flatMap((list) => list.items)
+  if (items.length === 0) return { done: card.doneAt ? 1 : 0, total: 1 }
+  return { done: items.filter((item) => item.done).length, total: items.length }
+}
+
 function DeskTab({
   card,
   active,
@@ -416,6 +442,9 @@ function DeskTab({
     data: { type: 'card', listId: card.listId, tab: true },
   })
 
+  const { done, total } = progressOf(card)
+  const complete = done === total
+
   // Un `div` et non un `button` : la croix en est un, et un bouton ne se
   // pose pas dans un autre. `attributes` lui donne déjà rôle et tabulation.
   return (
@@ -426,7 +455,9 @@ function DeskTab({
       onClick={onPick}
       title={card.title}
       className={cx(
-        'group flex max-w-52 min-w-0 cursor-grab items-center gap-1.5 rounded-lg border py-1 pr-1 pl-2 text-xs font-semibold transition-colors active:cursor-grabbing',
+        // Plus de largeur plafonnée : c'est `tabTitle` qui coupe, à 40
+        // caractères. `min-w-28` garde une barre lisible sous un titre court.
+        'group flex max-w-full min-w-28 cursor-grab flex-col gap-1 rounded-lg border py-1 pr-1 pl-2 text-xs font-semibold transition-colors active:cursor-grabbing',
         active
           ? 'border-accent/50 bg-accent/15 text-accent'
           : 'border-transparent text-muted hover:bg-surface hover:text-ink',
@@ -445,33 +476,51 @@ function DeskTab({
         }
       }}
     >
-      <span
-        aria-hidden
-        className={cx('size-2 shrink-0 rounded-full', !color && 'border border-line')}
-        style={color ? dotStyle(color) : undefined}
-      />
-      <span className="min-w-0 truncate">{card.title}</span>
-      {/*
-       * Invisible hors survol, mais toujours là : un bouton qui naîtrait au
-       * survol élargirait l'onglet, et la barre se replierait sous le
-       * pointeur — exactement le genre de va-et-vient de géométrie qui
-       * faisait boucler le glisser-déposer de la réserve.
-       */}
-      <button
-        type="button"
-        title="Renvoyer dans TODAY"
-        aria-label={`Renvoyer « ${card.title} » dans TODAY`}
-        onPointerDown={(event) => event.stopPropagation()}
-        onMouseDown={(event) => event.stopPropagation()}
-        onKeyDown={(event) => event.stopPropagation()}
-        onClick={(event) => {
-          event.stopPropagation()
-          onSendBack()
-        }}
-        className="grid size-4 shrink-0 place-items-center rounded text-[10px] leading-none text-muted no-underline opacity-0 transition-opacity group-hover:opacity-100 hover:bg-danger/15 hover:text-danger focus-visible:opacity-100"
-      >
-        ✕
-      </button>
+      <span className="flex min-w-0 items-center gap-1.5">
+        <span
+          aria-hidden
+          className={cx('size-2 shrink-0 rounded-full', !color && 'border border-line')}
+          style={color ? dotStyle(color) : undefined}
+        />
+        <span className="min-w-0 flex-1 truncate">{tabTitle(card.title)}</span>
+        {/*
+         * Invisible hors survol, mais toujours là : un bouton qui naîtrait au
+         * survol élargirait l'onglet, et la barre se replierait sous le
+         * pointeur — exactement le genre de va-et-vient de géométrie qui
+         * faisait boucler le glisser-déposer de la réserve.
+         */}
+        <button
+          type="button"
+          title="Renvoyer dans TODAY"
+          aria-label={`Renvoyer « ${card.title} » dans TODAY`}
+          onPointerDown={(event) => event.stopPropagation()}
+          onMouseDown={(event) => event.stopPropagation()}
+          onKeyDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.stopPropagation()
+            onSendBack()
+          }}
+          className="grid size-4 shrink-0 place-items-center rounded text-[10px] leading-none text-muted no-underline opacity-0 transition-opacity group-hover:opacity-100 hover:bg-danger/15 hover:text-danger focus-visible:opacity-100"
+        >
+          ✕
+        </button>
+      </span>
+
+      {/* L'avancement de la carte, sans l'ouvrir : étapes cochées / total. */}
+      <span className="flex items-center gap-1.5 pr-1" title={`${done}/${total} fait${done > 1 ? 's' : ''}`}>
+        <span className="relative h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-current/20">
+          <span
+            className={cx(
+              'absolute inset-y-0 left-0 rounded-full transition-[width] duration-300',
+              complete ? 'bg-ok' : 'bg-accent',
+            )}
+            style={{ width: `${(done / total) * 100}%` }}
+          />
+        </span>
+        <span className="shrink-0 text-[10px] font-medium tabular-nums">
+          {done}/{total}
+        </span>
+      </span>
     </div>
   )
 }

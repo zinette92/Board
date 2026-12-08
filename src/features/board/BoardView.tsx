@@ -42,7 +42,7 @@ import {
 import { BoardDock, DOCK_DROP_PREFIX, ensureDockList } from './BoardDock'
 import { dotStyle } from '../../lib/palette'
 import { CardFace } from './CardTile'
-import { ListColumn } from './ListColumn'
+import { ListColumn, tabTitle } from './ListColumn'
 import { PoolPanel } from './PoolPanel'
 import { WaitingPanel } from './WaitingPanel'
 
@@ -518,7 +518,7 @@ export function BoardView({ board, onOpenCard }: { board: Board; onOpenCard: (id
           {activeCard && dragFromTab ? (
             // Un onglet qu'on déplace reste un onglet : pas la peine de faire
             // surgir la carte entière (demande user).
-            <div className="flex max-w-52 items-center gap-1.5 rounded-lg border border-accent/50 bg-surface px-2 py-1 text-xs font-semibold text-accent shadow-lg">
+            <div className="flex items-center gap-1.5 rounded-lg border border-accent/50 bg-surface px-2 py-1 text-xs font-semibold text-accent shadow-lg">
               <span
                 aria-hidden
                 className="size-2 shrink-0 rounded-full"
@@ -529,7 +529,7 @@ export function BoardView({ board, onOpenCard }: { board: Board; onOpenCard: (id
                   return color ? dotStyle(color) : undefined
                 })()}
               />
-              <span className="min-w-0 truncate">{activeCard.title}</span>
+              <span className="min-w-0 truncate">{tabTitle(activeCard.title)}</span>
             </div>
           ) : activeCard ? (
             // Légèrement transparent : on voit le tableau se réorganiser dessous.
