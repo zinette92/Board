@@ -142,6 +142,17 @@ function CardDetailBody({
   const [askReason, setAskReason] = useState(false)
   const waitingInput = useRef<HTMLInputElement>(null)
   /**
+   * Sur le bureau d'ONGOING, la mise en attente se prépare AVANT d'avoir lieu.
+   * Mise en attente aussitôt, la carte partait dans WAITING, quittait le
+   * bureau, et la fiche qui portait le champ « en attente de quoi ? »
+   * disparaissait avec elle (bug user). On écrit d'abord la raison et la
+   * relance ; la carte ne part qu'à la validation. La modale, elle, reste
+   * ouverte quoi qu'il arrive : elle garde l'ancien enchaînement.
+   */
+  const [holding, setHolding] = useState(false)
+  const [holdUntil, setHoldUntil] = useState<string | null>(null)
+  const [holdTime, setHoldTime] = useState<string | null>(null)
+  /**
    * Le plan de travail n'est pas une section de plus : il REMPLACE la carte.
    * Soit l'un, soit l'autre, jamais les deux à l'écran (demande user).
    */
@@ -366,6 +377,22 @@ function CardDetailBody({
     if (activePage === id) setActivePage(reste[0]?.id ?? null)
   }
 
+  const cancelHold = () => {
+    setHolding(false)
+    setHoldUntil(null)
+    setHoldTime(null)
+    setWaitingReason(card.waitingReason)
+  }
+
+  const confirmHold = async () => {
+    setHolding(false)
+    // La relance d'abord : `setCardWaiting` garde celle qu'il trouve en base.
+    if (holdUntil !== card.waitingUntil || holdTime !== card.waitingTime) {
+      await store.updateCard(card.id, { waitingUntil: holdUntil, waitingTime: holdTime })
+    }
+    await store.setCardWaiting(card.id, true, waitingReason)
+  }
+
   const saveWaitingReason = () => {
     const next = waitingReason.trim()
     if (next !== card.waitingReason) void store.updateCard(card.id, { waitingReason: next })
@@ -558,21 +585,28 @@ function CardDetailBody({
             {/* Mise en attente : trop fréquente pour vivre dans le menu ⋯. */}
             <button
               type="button"
-              aria-pressed={card.waiting}
+              aria-pressed={card.waiting || holding}
               aria-label={card.waiting ? "Retirer de l'attente" : 'Mettre en attente'}
               title={
                 card.waiting
                   ? "Retirer de l'attente"
-                  : `Mettre en attente — la carte part en tête de ${LIST_WAITING}`
+                  : inline
+                    ? `Mettre en attente — dis pourquoi, puis la carte part en tête de ${LIST_WAITING}`
+                    : `Mettre en attente — la carte part en tête de ${LIST_WAITING}`
               }
               onClick={() => {
+                if (inline && !card.waiting) {
+                  if (holding) cancelHold()
+                  else setHolding(true)
+                  return
+                }
                 const next = !card.waiting
                 void store.setCardWaiting(card.id, next, card.waitingReason)
                 setAskReason(next)
               }}
               className={cx(
                 'inline-flex h-7 items-center justify-center rounded-md border px-1.5 text-xs transition-colors',
-                card.waiting
+                card.waiting || holding
                   ? 'border-warn/60 bg-warn/15'
                   : 'border-line opacity-70 hover:border-accent hover:opacity-100',
               )}
@@ -976,6 +1010,65 @@ function CardDetailBody({
             📎 Pièce jointe
           </Button>
         </div>
+
+        {/* ---------------------------------------------------- Attente, en brouillon */}
+        {holding && !card.waiting ? (
+          <Section icon="⏳" title="Mettre en attente">
+            <TextInput
+              autoFocus
+              value={waitingReason}
+              placeholder="En attente de quoi ? (devis, réponse de…)"
+              onChange={(event) => setWaitingReason(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault()
+                  void confirmHold()
+                }
+                if (event.key === 'Escape') {
+                  event.stopPropagation()
+                  cancelHold()
+                }
+              }}
+            />
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <span className="text-[11px] text-muted">Me relancer le</span>
+              <DatePicker
+                day={holdUntil}
+                time={holdTime}
+                withTime
+                onSelect={(day, time) => {
+                  setHoldUntil(day)
+                  setHoldTime(time)
+                }}
+                onClear={() => {
+                  setHoldUntil(null)
+                  setHoldTime(null)
+                }}
+                trigger={(toggle) => (
+                  <Button size="sm" onClick={toggle}>
+                    📣{' '}
+                    {holdUntil
+                      ? `${dueDayFormatter.format(parseDay(holdUntil))}${
+                          holdTime ? ` à ${holdTime}` : ''
+                        }`
+                      : 'Choisir une date'}
+                  </Button>
+                )}
+              />
+            </div>
+            <div className="mt-2.5 flex items-center gap-1.5">
+              <Button variant="primary" size="sm" onClick={() => void confirmHold()}>
+                Mettre en attente
+              </Button>
+              <Button variant="ghost" size="sm" onClick={cancelHold}>
+                Annuler
+              </Button>
+            </div>
+            <p className="mt-1.5 text-[11px] text-muted">
+              La carte partira dans {LIST_WAITING} une fois validée.
+            </p>
+          </Section>
+        ) : null}
 
         {/* ---------------------------------------------------------------- Attente */}
         {card.waiting ? (
