@@ -26,7 +26,7 @@ import {
   makeRoutine,
   makeList,
 } from './create'
-import { addDays, today } from './dates'
+import { addDays, dueMoment, today } from './dates'
 import {
   LIST_DONE,
   LIST_TODAY,
@@ -106,6 +106,23 @@ function upsert<T extends Row>(current: T[], changed: T[]): T[] {
 function without<T extends Row>(current: T[], ids: ID[]): T[] {
   const drop = new Set(ids)
   return current.filter((row) => !drop.has(row.id))
+}
+
+/**
+ * La remontée des échéances arrive le 9 décembre 2026 : ce qui était déjà
+ * échu avant reste où il est. Sans ce seuil, le premier chargement aurait
+ * bousculé d'un coup toutes les listes avec les retards accumulés.
+ */
+const LIFTS_SINCE = dueMoment('2026-12-09', null)
+
+/**
+ * L'instant où l'échéance de la carte est arrivée, s'il est passé — null
+ * sinon, et pour une carte terminée : elle n'a plus rien à rappeler.
+ */
+function expiredAt(card: Card, now: Date): Date | null {
+  if (card.dueOn === null || card.doneAt !== null) return null
+  const moment = dueMoment(card.dueOn, card.dueTime)
+  return moment <= now && moment >= LIFTS_SINCE ? moment : null
 }
 
 export type Store = {
@@ -200,6 +217,11 @@ export type Store = {
   runDueSchedules: () => Promise<number | undefined>
   /** Fait passer dans TODAY ce qui attendait dans TOMORROW ; renvoie le nombre de cartes. */
   drainTomorrow: () => Promise<number | undefined>
+  /**
+   * Remonte en tête de leur liste les cartes dont l'échéance vient d'arriver ;
+   * renvoie le nombre de cartes remontées.
+   */
+  liftDueCards: () => Promise<number | undefined>
 
   addChecklist: (cardId: ID, title?: string) => Promise<Checklist | undefined>
   renameChecklist: (cardId: ID, checklistId: ID, title: string) => Promise<void>
@@ -337,6 +359,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const actionsRef = useRef<{
     runDueSchedules: () => Promise<number | undefined>
     drainTomorrow: () => Promise<number | undefined>
+    liftDueCards: () => Promise<number | undefined>
   } | null>(null)
 
   const apply = useCallback((patch: Partial<Snapshot>) => {
@@ -364,15 +387,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  /** Les balayages déplacent des cartes : ils passent en file, jamais de front. */
+  const sweeps = useRef<Promise<unknown>>(Promise.resolve())
+  const queueSweep = useCallback((work: () => Promise<unknown>) => {
+    const next = sweeps.current
+      .then(work)
+      .catch((cause) => console.error('Balayage interrompu', cause))
+    sweeps.current = next
+    return next
+  }, [])
+
   /**
-   * Le rendez-vous du jour : les envois de modèles échus, puis le passage de
-   * TOMORROW dans TODAY. À l'ouverture — une application web ne tourne pas en
-   * tâche de fond — PUIS à chaque changement de jour. Sans ce second
+   * Le rendez-vous du jour : les envois de modèles échus, le passage de
+   * TOMORROW dans TODAY, puis les échéances arrivées. À l'ouverture — une
+   * application web ne tourne pas en tâche de fond — PUIS à chaque
+   * changement de jour. Sans ce second
    * rendez-vous, une application installée laissée ouverte (le cas normal
    * ici) ne balaie plus jamais : l'envoi du 1er du mois n'arrivait pas tant
    * que l'onglet n'avait pas été rechargé.
    *
-   * L'un après l'autre, jamais de front : les deux déplacent des cartes et
+   * L'un après l'autre, jamais de front : tous déplacent des cartes et
    * calculent leurs positions à partir du même état.
    */
   const day = useToday()
@@ -380,11 +414,35 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!ready || sweptOn.current === day) return
     sweptOn.current = day
-    void (async () => {
+    void queueSweep(async () => {
       await actionsRef.current?.runDueSchedules()
       await actionsRef.current?.drainTomorrow()
-    })()
-  }, [ready, day])
+      await actionsRef.current?.liftDueCards()
+    })
+  }, [ready, day, queueSweep])
+
+  /**
+   * Une échéance a souvent une heure : le rendez-vous du jour ne suffit pas à
+   * la voir arriver. Chaque minute, on regarde — un parcours en mémoire, qui
+   * n'écrit que ce qui remonte. Un passage encore en cours (réseau lent) n'en
+   * empile pas un second.
+   */
+  const liftPending = useRef(false)
+  useEffect(() => {
+    if (!ready) return
+    const timer = setInterval(() => {
+      if (liftPending.current) return
+      liftPending.current = true
+      void queueSweep(async () => {
+        try {
+          await actionsRef.current?.liftDueCards()
+        } finally {
+          liftPending.current = false
+        }
+      })
+    }, 60_000)
+    return () => clearInterval(timer)
+  }, [ready, queueSweep])
 
   /** Toute action passe par ici : une écriture qui échoue ne modifie pas l'affichage. */
   const guard = useCallback(async <T,>(body: () => Promise<T>): Promise<T | undefined> => {
@@ -1130,14 +1188,61 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           if (due.length === 0) continue
 
           const target = await listNamed(board.id, LIST_TODAY)
+          const now = new Date()
+          let head = 0
           for (const card of due) {
             // En queue de TODAY, dans l'ordre où elles s'affichaient : ce qui
             // traînait d'hier garde sa place en tête, le plan du jour suit.
-            await placeCardAtIndex(card, target.id, Number.MAX_SAFE_INTEGER)
+            // Sauf l'échu : une carte dont l'échéance est arrivée passe en
+            // tête. Le trajet de minuit la marque « touchée » après son
+            // échéance — `liftDueCards` ne la remonterait plus.
+            const expired = expiredAt(card, now) !== null
+            await placeCardAtIndex(card, target.id, expired ? head++ : Number.MAX_SAFE_INTEGER)
             moved += 1
           }
         }
         return moved
+      },
+
+      /**
+       * L'échéance arrivée fait remonter la carte en tête de sa liste
+       * (demande user) : à l'heure dite, ou au début du jour sans heure.
+       *
+       * Une fois, pas à chaque passage : seulement si la carte n'a pas bougé
+       * depuis l'échéance (`updatedAt` antérieur). Remontée puis redescendue
+       * à la main, elle reste où on l'a mise. TOMORROW est laissée de côté :
+       * elle se vide à minuit, l'échu en tête de TODAY (`drainTomorrow`).
+       */
+      liftDueCards: async () => {
+        const now = new Date()
+        const lists = new Map(snap().lists.map((list) => [list.id, list]))
+        const due = snap()
+          .cards.flatMap((card) => {
+            if (card.archivedAt !== null) return []
+            const moment = expiredAt(card, now)
+            if (!moment || new Date(card.updatedAt) >= moment) return []
+            const list = lists.get(card.listId)
+            if (!list || list.archivedAt !== null || isTomorrowList(list) || isDoneList(list)) {
+              return []
+            }
+            return [{ card, moment }]
+          })
+          // Dans l'ordre où elles sont échues : la dernière arrivée finit en
+          // tête, comme si chacune avait été remontée à son heure.
+          .sort((a, b) => a.moment.getTime() - b.moment.getTime())
+        for (const { card } of due) {
+          const fresh = snap().cards.find((item) => item.id === card.id)
+          if (!fresh) continue
+          if (cardsOfList(fresh.listId)[0]?.id === fresh.id) {
+            // Déjà en tête : rien à déplacer, mais la remontée est faite.
+            // Non marquée, une carte posée au-dessus plus tard la ferait
+            // remonter de nouveau.
+            await saveCards([{ ...fresh, updatedAt: nowIso() }])
+          } else {
+            await placeCardAtIndex(fresh, fresh.listId, 0)
+          }
+        }
+        return due.length
       },
 
       archiveCard: async (id) => {

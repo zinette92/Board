@@ -12,6 +12,19 @@ export function parseDay(day: string): Date {
   return new Date(year, (month ?? 1) - 1, date ?? 1)
 }
 
+/**
+ * L'instant d'une échéance, en heure locale : le jour à l'heure dite, ou à
+ * minuit sans heure — une échéance « le 12 » est arrivée dès le 12 au matin.
+ */
+export function dueMoment(day: string, time: string | null): Date {
+  const at = parseDay(day)
+  if (time) {
+    const [hours, minutes] = time.split(':').map(Number)
+    at.setHours(hours ?? 0, minutes ?? 0, 0, 0)
+  }
+  return at
+}
+
 /** Date → `YYYY-MM-DD` dans le fuseau local. */
 export function toDay(date: Date): string {
   const month = String(date.getMonth() + 1).padStart(2, '0')
