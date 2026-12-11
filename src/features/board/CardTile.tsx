@@ -5,6 +5,8 @@ import { CSS } from '@dnd-kit/utilities'
 import { ConfirmButton, Pill, cx } from '../../components/ui'
 import { dueTone, formatDue, today } from '../../lib/dates'
 import { formatAmount } from '../../lib/goals'
+import { withoutMother } from '../../lib/nesting'
+import type { Nesting } from '../../lib/nesting'
 import { chipStyle } from '../../lib/palette'
 import { setPlanPayload } from '../calendar/DayRail'
 import { useStore } from '../../lib/state'
@@ -92,6 +94,7 @@ export function CardFace({
   onToggleWaiting,
   onSendOngoing,
   planTitle,
+  family,
 }: {
   card: Card
   labels: Label[]
@@ -112,11 +115,27 @@ export function CardFace({
    * rail d'agenda. Absente de l'aperçu de glissement, qui n'est qu'une image.
    */
   planTitle?: string
+  /**
+   * La place de la carte dans sa famille, quand la colonne en tient compte
+   * ([[lib/nesting.ts]]). Absente de l'aperçu de glissement.
+   */
+  family?: {
+    /** Rangée sous sa mère, juste au-dessus : son titre perd le rappel d'elle. */
+    nested: boolean
+    /** La mère, quand elle est ailleurs sur le tableau : la vignette la rappelle. */
+    mother: Card | undefined
+    daughters: number
+    folded: boolean
+    onToggleFold: () => void
+    onOpenMother: () => void
+  }
 }) {
   const items = card.checklists.flatMap((checklist) => checklist.items)
   const checked = items.filter((item) => item.done).length
   const done = card.doneAt !== null
   const hasDescription = card.description.trim().length > 0
+  const motherAway = family?.nested ? undefined : family?.mother
+  const title = family?.nested ? withoutMother(card.title, family.mother) : card.title
 
   return (
     <article
@@ -192,6 +211,25 @@ export function CardFace({
           </button>
         ) : null}
       </div>
+      {/* Née d'une étape d'une autre carte, qui est ailleurs sur le tableau :
+          la vignette dit d'où elle vient, et y mène. Rangée sous sa mère, la
+          ligne ne sert plus à rien — le décalage le dit déjà. */}
+      {motherAway ? (
+        <button
+          type="button"
+          title={`Née d'une étape de « ${motherAway.title} » — cliquer pour ouvrir cette carte`}
+          onPointerDown={(event) => event.stopPropagation()}
+          onMouseDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.stopPropagation()
+            family?.onOpenMother()
+          }}
+          className="mb-1 flex w-full items-center gap-1 text-[11px] leading-tight text-muted transition-colors hover:text-accent"
+        >
+          <span aria-hidden>↳</span>
+          <span className="min-w-0 truncate">{motherAway.title}</span>
+        </button>
+      ) : null}
       {labels.length > 0 ? (
         <div className="mb-1.5 flex flex-wrap gap-1">
           {labels.map((label) => (
@@ -228,7 +266,7 @@ export function CardFace({
           ✓
         </button>
         <p className={cx('min-w-0 flex-1 text-sm leading-snug', done && 'text-muted line-through')}>
-          {card.title}
+          {title}
         </p>
       </div>
 
@@ -295,6 +333,26 @@ export function CardFace({
           ) : null}
         </div>
       ) : null}
+
+      {/* Les cartes nées de ses étapes, rangées juste dessous : un clic les
+          replie (demande user). Rien ne s'affiche à celle qui n'en a pas. */}
+      {family && family.daughters > 0 ? (
+        <button
+          type="button"
+          aria-expanded={!family.folded}
+          title={family.folded ? 'Afficher les sous-cartes' : 'Masquer les sous-cartes'}
+          onPointerDown={(event) => event.stopPropagation()}
+          onMouseDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.stopPropagation()
+            family.onToggleFold()
+          }}
+          className="mt-1.5 flex items-center gap-1 rounded text-[11px] font-medium text-muted transition-colors hover:text-accent"
+        >
+          <span aria-hidden>{family.folded ? '▸' : '▾'}</span>
+          {family.daughters} sous-carte{family.daughters > 1 ? 's' : ''}
+        </button>
+      ) : null}
     </article>
   )
 }
@@ -306,6 +364,7 @@ export function CardTile({
   onOpen,
   onToggleDone,
   onSendOngoing,
+  nesting,
 }: {
   card: Card
   labels: Label[]
@@ -314,8 +373,22 @@ export function CardTile({
   onToggleDone: () => void
   /** Voir [[CardFace]] : la flèche vers ONGOING, réservée à la réserve. */
   onSendOngoing?: () => void
+  /** Les familles de la colonne, quand elle en affiche ([[lib/nesting.ts]]). */
+  nesting?: Nesting
 }) {
   const store = useStore()
+  const depth = nesting?.depthOf.get(card.id) ?? 0
+  const mother = nesting?.motherOf.get(card.id)
+  const family = nesting
+    ? {
+        nested: depth > 0,
+        mother,
+        daughters: nesting.daughtersOf.get(card.id) ?? 0,
+        folded: nesting.folded.has(card.id),
+        onToggleFold: () => nesting.toggleFold(card.id),
+        onOpenMother: () => mother && nesting.openCard(mother.id),
+      }
+    : undefined
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: card.id,
     data: { type: 'card', listId: card.listId },
@@ -329,11 +402,19 @@ export function CardTile({
       ref={setNodeRef}
       // Cible des raccourcis de survol (C archive, D envoie dans « Done »).
       data-card-id={card.id}
-      style={{ transform: CSS.Translate.toString(transform), transition }}
+      style={{
+        transform: CSS.Translate.toString(transform),
+        transition,
+        // Une fille se décale sous sa mère. En style et non en classe : le
+        // décalage se calcule, Tailwind ne compile que des classes écrites.
+        marginLeft: depth > 0 ? depth * 14 : undefined,
+      }}
       // La carte en cours de déplacement reste en place mais s'effface : c'est
       // l'aperçu du DragOverlay qui suit le pointeur.
       className={cx(
         'touch-manipulation rounded-lg',
+        // Le trait qui relie la fille à sa mère, à gauche.
+        depth > 0 && 'border-l-2 border-line pl-2',
         isDragging && 'opacity-40',
         fileOver && 'ring-2 ring-accent ring-offset-1 ring-offset-surface',
       )}
@@ -382,6 +463,7 @@ export function CardTile({
         onToggleDone={onToggleDone}
         onToggleWaiting={() => void store.setCardWaiting(card.id, false)}
         onSendOngoing={onSendOngoing}
+        family={family}
       />
     </div>
   )

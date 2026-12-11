@@ -4,6 +4,7 @@ import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 
 import { Button, Pill, TextArea, cx } from '../../components/ui'
 import { today } from '../../lib/dates'
+import type { Nesting } from '../../lib/nesting'
 import { isSeparator } from '../../lib/separator'
 import { useStore } from '../../lib/state'
 import type { Card, Goal, ID, Label, List } from '../../lib/types'
@@ -29,12 +30,15 @@ export function WaitingPanel({
   labelsById,
   goalsById,
   onOpenCard,
+  nesting,
 }: {
   list: List
   cards: Card[]
   labelsById: Map<ID, Label>
   goalsById: Map<ID, Goal>
   onOpenCard: (cardId: ID) => void
+  /** Les familles de cartes ([[lib/nesting.ts]]). */
+  nesting: Nesting
 }) {
   const store = useStore()
   const [composing, setComposing] = useState(false)
@@ -111,6 +115,7 @@ export function WaitingPanel({
                   goal={card.goalId ? goalsById.get(card.goalId) : undefined}
                   onOpen={() => onOpenCard(card.id)}
                   onToggleDone={() => void store.setCardDone(card.id, card.doneAt === null)}
+                  nesting={nesting}
                 />
               ),
             )}

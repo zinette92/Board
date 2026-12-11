@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   DndContext,
   DragOverlay,
@@ -41,6 +41,9 @@ import {
 } from '../calendar/DayRail'
 import { BoardDock, DOCK_DROP_PREFIX, ensureDockList } from './BoardDock'
 import { dotStyle } from '../../lib/palette'
+import { nestColumn, readLinks } from '../../lib/nesting'
+import type { Nesting } from '../../lib/nesting'
+import { cardWindowOpen } from './CardDetail'
 import { CardFace } from './CardTile'
 import { ListColumn, tabTitle } from './ListColumn'
 import { PoolPanel } from './PoolPanel'
@@ -226,6 +229,9 @@ export function BoardView({ board, onOpenCard }: { board: Board; onOpenCard: (id
       if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return
       const key = event.key.toLowerCase()
       if (key !== 'c' && key !== 'd') return
+      // Une fiche ouverte en fenêtre prend tout le clavier : sans cela, « c »
+      // archivait la carte restée sous le curseur, derrière la fenêtre.
+      if (cardWindowOpen()) return
       // Jamais pendant une saisie : le raccourci mangerait la lettre tapée.
       const target = event.target as HTMLElement | null
       if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
@@ -262,19 +268,69 @@ export function BoardView({ board, onOpenCard }: { board: Board; onOpenCard: (id
     [store.cards, board.id],
   )
 
-  const baseArrangement = useMemo<Arrangement>(() => {
-    const out: Arrangement = {}
+  /** Qui est née de quelle étape, et de quelle carte ([[lib/nesting.ts]]). */
+  const links = useMemo(() => readLinks(boardCards), [boardCards])
+
+  /**
+   * Les familles repliées à la main. Un choix d'affichage, gardé en mémoire
+   * et jamais écrit en base : au rechargement, tout est déplié — ce qui
+   * attend doit se voir.
+   */
+  const [folded, setFolded] = useState<ReadonlySet<ID>>(() => new Set<ID>())
+  const toggleFold = useCallback((cardId: ID) => {
+    setFolded((prev) => {
+      const next = new Set(prev)
+      if (!next.delete(cardId)) next.add(cardId)
+      return next
+    })
+  }, [])
+
+  /**
+   * L'ordre d'affichage de chaque colonne, familles rangées : une carte née
+   * d'une étape se glisse sous sa mère quand les deux sont dans la même
+   * colonne (demande user). C'est aussi l'ordre dont le glisser-déposer se
+   * sert plus bas — les deux ne peuvent pas diverger.
+   */
+  const nested = useMemo(() => {
+    const arrangement: Arrangement = {}
+    const depth = new Map<ID, number>()
+    const daughters = new Map<ID, number>()
     // `columns` et non `lists` : sans la liste d'attente ici, une carte lâchée
     // sur le panneau n'aurait aucune colonne d'accueil et reviendrait d'où elle
     // vient.
     for (const list of columns) {
-      out[list.id] = boardCards
+      const ids = boardCards
         .filter((card) => card.listId === list.id)
         .sort(byPosition)
         .map((card) => card.id)
+      // Le bureau n'affiche pas des vignettes mais des onglets : rien ne s'y
+      // replie, sinon une carte disparaîtrait sans rien pour la rappeler.
+      const column = nestColumn(
+        ids,
+        links,
+        (id) => list.id !== focusList?.id && folded.has(id),
+      )
+      arrangement[list.id] = column.ids
+      for (const [id, level] of column.depth) depth.set(id, level)
+      for (const [id, count] of column.daughters) daughters.set(id, count)
     }
-    return out
-  }, [columns, boardCards])
+    return { arrangement, depth, daughters }
+  }, [columns, boardCards, links, folded, focusList])
+
+  const baseArrangement = nested.arrangement
+
+  /** Ce que les colonnes ont besoin de savoir pour afficher leurs familles. */
+  const nesting = useMemo<Nesting>(
+    () => ({
+      motherOf: links.motherOf,
+      depthOf: nested.depth,
+      daughtersOf: nested.daughters,
+      folded,
+      toggleFold,
+      openCard: onOpenCard,
+    }),
+    [links, nested, folded, toggleFold, onOpenCard],
+  )
 
   const arrangement = dragArrangement ?? baseArrangement
   const cardsById = useMemo(
@@ -473,6 +529,7 @@ export function BoardView({ board, onOpenCard }: { board: Board; onOpenCard: (id
             labelsById={labelsById}
             goalsById={goalsById}
             onOpenCard={onOpenCard}
+            nesting={nesting}
           />
 
           {/* `items-start` : la colonne prend la hauteur de son contenu, comme
@@ -510,6 +567,7 @@ export function BoardView({ board, onOpenCard }: { board: Board; onOpenCard: (id
               labelsById={labelsById}
               goalsById={goalsById}
               onOpenCard={onOpenCard}
+              nesting={nesting}
             />
           ) : null}
         </div>

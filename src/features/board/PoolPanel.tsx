@@ -13,6 +13,7 @@ import {
 } from '../../components/ui'
 import { nowIso } from '../../lib/id'
 import { LIST_ONGOING } from '../../lib/lists'
+import type { Nesting } from '../../lib/nesting'
 import { isSeparator } from '../../lib/separator'
 import { useStore } from '../../lib/state'
 import type { Card, Goal, ID, Label, List } from '../../lib/types'
@@ -47,6 +48,7 @@ export function PoolPanel({
   labelsById,
   goalsById,
   onOpenCard,
+  nesting,
 }: {
   boardId: ID
   /** Les listes de réserve, dans l'ordre du tableau. */
@@ -58,6 +60,8 @@ export function PoolPanel({
   labelsById: Map<ID, Label>
   goalsById: Map<ID, Goal>
   onOpenCard: (cardId: ID) => void
+  /** Les familles de cartes ([[lib/nesting.ts]]). */
+  nesting: Nesting
 }) {
   const store = useStore()
   /** Onglet voulu. La liste a pu disparaître : c'est `active` qui tranche. */
@@ -252,6 +256,7 @@ export function PoolPanel({
                   // En queue d'ONGOING : un nouvel onglet à droite, sans
                   // changer celui qu'on a sous les yeux.
                   onSendOngoing={() => void store.sendCardTo(card.id, LIST_ONGOING, 'end')}
+                  nesting={nesting}
                 />
               ),
             )}
