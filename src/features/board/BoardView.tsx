@@ -31,7 +31,14 @@ import { nowIso } from '../../lib/id'
 import { byPosition } from '../../lib/ordering'
 import { isDockList } from '../../lib/dock'
 import type { DockSlot } from '../../lib/dock'
-import { isDoneList, isOngoingList, isTodayList, isWaitingList } from '../../lib/lists'
+import {
+  isDoneList,
+  isOngoingList,
+  isReminderList,
+  isTodayList,
+  isWaitingList,
+} from '../../lib/lists'
+import { isSeparator } from '../../lib/separator'
 import { useStore } from '../../lib/state'
 import type { Board, Card, ID, Label } from '../../lib/types'
 import {
@@ -270,6 +277,35 @@ export function BoardView({ board, onOpenCard }: { board: Board; onOpenCard: (id
 
   /** Qui est née de quelle étape, et de quelle carte ([[lib/nesting.ts]]). */
   const links = useMemo(() => readLinks(boardCards), [boardCards])
+
+  /** REMINDER : l'onglet qui rassemble les cartes datées ([[lib/lists.ts]]). */
+  const reminderList = useMemo(() => poolLists.find(isReminderList), [poolLists])
+
+  /**
+   * Ce qu'il montre : toutes les cartes datées du tableau, où qu'elles
+   * vivent — plus celles qu'on a parquées dans la liste elle-même, pour
+   * qu'une carte déposée là ne disparaisse pas. De la plus proche échéance à
+   * la plus lointaine ; les cartes sans date ferment la marche.
+   */
+  const reminderCards = useMemo(() => {
+    if (!reminderList) return []
+    const shown = new Set(
+      allLists.filter((list) => !isDockList(list) && !isDoneList(list)).map((list) => list.id),
+    )
+    return boardCards
+      .filter(
+        (card) =>
+          card.doneAt === null &&
+          !isSeparator(card.title) &&
+          shown.has(card.listId) &&
+          (card.dueOn !== null || card.listId === reminderList.id),
+      )
+      .sort(
+        (a, b) =>
+          (a.dueOn ?? '9999-99-99').localeCompare(b.dueOn ?? '9999-99-99') ||
+          a.position - b.position,
+      )
+  }, [boardCards, allLists, reminderList])
 
   /** Ce que le panneau d'attente affiche ([[features/board/WaitingPanel.tsx]]). */
   const waitingFilter = useWaitingFilter()
@@ -539,6 +575,9 @@ export function BoardView({ board, onOpenCard }: { board: Board; onOpenCard: (id
             goalsById={goalsById}
             onOpenCard={onOpenCard}
             nesting={nesting}
+            viewListId={reminderList?.id}
+            viewCards={reminderCards}
+            focusListId={focusList?.id}
           />
 
           {/* `items-start` : la colonne prend la hauteur de son contenu, comme

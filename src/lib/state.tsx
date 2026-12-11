@@ -29,10 +29,16 @@ import {
 import { addDays, dueMoment, today } from './dates'
 import {
   LIST_DONE,
+  LIST_REMINDER,
   LIST_TODAY,
   LIST_WAITING,
   isDoneList,
+  isReminderList,
+  isRoutedList,
+  isThisWeekList,
+  isTodayList,
   isTomorrowList,
+  listForDue,
   movesToToday,
 } from './lists'
 import { useToday } from './useToday'
@@ -222,6 +228,11 @@ export type Store = {
    * renvoie le nombre de cartes remontées.
    */
   liftDueCards: () => Promise<number | undefined>
+  /**
+   * Range les cartes datées de la réserve dans la liste que leur date
+   * commande ; renvoie le nombre de cartes déplacées.
+   */
+  routeByDue: () => Promise<number | undefined>
 
   addChecklist: (cardId: ID, title?: string) => Promise<Checklist | undefined>
   renameChecklist: (cardId: ID, checklistId: ID, title: string) => Promise<void>
@@ -360,6 +371,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     runDueSchedules: () => Promise<number | undefined>
     drainTomorrow: () => Promise<number | undefined>
     liftDueCards: () => Promise<number | undefined>
+    routeByDue: () => Promise<number | undefined>
   } | null>(null)
 
   const apply = useCallback((patch: Partial<Snapshot>) => {
@@ -417,6 +429,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     void queueSweep(async () => {
       await actionsRef.current?.runDueSchedules()
       await actionsRef.current?.drainTomorrow()
+      await actionsRef.current?.routeByDue()
       await actionsRef.current?.liftDueCards()
     })
   }, [ready, day, queueSweep])
@@ -605,6 +618,56 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       await repo.lists.put(created)
       apply({ lists: upsert(snap().lists, [created]) })
       return created
+    }
+
+    /**
+     * REMINDER, créée juste à GAUCHE de THIS WEEK (demande user) : une liste
+     * neuve se range en queue du tableau, donc tout à droite de la réserve.
+     */
+    const reminderList = async (boardId: ID) => {
+      const lists = listsOfBoard(boardId)
+      const found = lists.find(isReminderList)
+      if (found) return found
+      const week = lists.find(isThisWeekList)
+      const before = week
+        ? lists.filter((list) => list.position < week.position).pop()?.position
+        : undefined
+      const created = makeList(
+        boardId,
+        LIST_REMINDER,
+        week
+          ? positionBetween(before, week.position)
+          : positionAtEnd(lists.map((list) => list.position)),
+      )
+      await repo.lists.put(created)
+      apply({ lists: upsert(snap().lists, [created]) })
+      return created
+    }
+
+    /**
+     * Une carte datée de la réserve rejoint la liste que sa date commande
+     * ([[lib/lists.ts]], `listForDue`). Renvoie `true` si elle a bougé.
+     *
+     * Hors de la réserve — ONGOING, l'attente — rien ne bouge : une carte
+     * qu'on travaille ou qui attend un retour est là parce qu'on l'y a mise.
+     */
+    const routeByDate = async (card: Card, day: string) => {
+      if (card.dueOn === null || card.archivedAt !== null || card.doneAt !== null) return false
+      const from = snap().lists.find((list) => list.id === card.listId)
+      if (!from || from.archivedAt !== null || !isRoutedList(from)) return false
+      const wanted = listForDue(card.dueOn, day)
+      if (from.name.trim().toLowerCase() === wanted.toLowerCase()) return false
+      const target =
+        wanted === LIST_REMINDER ? await reminderList(card.boardId) : await listNamed(card.boardId, wanted)
+      if (target.id === card.listId) return false
+      const fresh = snap().cards.find((item) => item.id === card.id) ?? card
+      // Déjà échue : en tête, comme toute carte dont la date est arrivée.
+      await placeCardAtIndex(
+        fresh,
+        target.id,
+        card.dueOn <= day ? 0 : Number.MAX_SAFE_INTEGER,
+      )
+      return true
     }
 
     const placeCardAtIndex = async (card: Card, toListId: ID, targetIndex: number) => {
@@ -812,6 +875,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         // contribution, le nouveau la gagne.
         if (card.goalId !== next.goalId) await syncGoalOfCard(card.goalId)
         await syncGoalOfCard(next.goalId)
+        // La date commande le rangement : posée ou déplacée, la carte part
+        // aussitôt dans la liste qu'elle désigne, sans attendre demain.
+        if (next.dueOn !== card.dueOn) await routeByDate(next, today())
       },
 
       moveCard: async (id, toListId, targetIndex) => {
@@ -1243,6 +1309,33 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           }
         }
         return due.length
+      },
+
+      /**
+       * Range le tableau par dates : chaque carte datée de la réserve rejoint
+       * la liste que son échéance désigne, à mesure qu'elle approche
+       * (demande user). Au rendez-vous du jour, et dès qu'une date change.
+       *
+       * La section REMINDER naît au passage, même vide : c'est elle qui tient
+       * ce qui est encore loin.
+       */
+      routeByDue: async () => {
+        const day = today()
+        let moved = 0
+        for (const board of snap().boards) {
+          const lists = listsOfBoard(board.id)
+          // Un tableau qui n'a ni TODAY ni THIS WEEK ne suit pas cette
+          // convention : on ne lui impose pas une section de plus.
+          if (!lists.some(isTodayList) && !lists.some(isThisWeekList)) continue
+          await reminderList(board.id)
+          const dated = snap().cards.filter(
+            (card) => card.boardId === board.id && card.dueOn !== null,
+          )
+          for (const card of dated) {
+            if (await routeByDate(card, day)) moved += 1
+          }
+        }
+        return moved
       },
 
       archiveCard: async (id) => {

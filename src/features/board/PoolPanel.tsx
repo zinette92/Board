@@ -17,7 +17,7 @@ import type { Nesting } from '../../lib/nesting'
 import { isSeparator } from '../../lib/separator'
 import { useStore } from '../../lib/state'
 import type { Card, Goal, ID, Label, List } from '../../lib/types'
-import { CardTile, SeparatorTile } from './CardTile'
+import { CardFace, CardTile, SeparatorTile } from './CardTile'
 import { LabelGrid } from './LabelGrid'
 
 /** L'onglet ouvert : un choix d'affichage, gardé sur la machine. */
@@ -49,6 +49,9 @@ export function PoolPanel({
   goalsById,
   onOpenCard,
   nesting,
+  viewListId,
+  viewCards,
+  focusListId,
 }: {
   boardId: ID
   /** Les listes de réserve, dans l'ordre du tableau. */
@@ -62,6 +65,14 @@ export function PoolPanel({
   onOpenCard: (cardId: ID) => void
   /** Les familles de cartes ([[lib/nesting.ts]]). */
   nesting: Nesting
+  /**
+   * L'onglet qui rassemble au lieu de contenir : REMINDER montre toutes les
+   * cartes datées du tableau, où qu'elles vivent ([[lib/lists.ts]]).
+   */
+  viewListId: ID | undefined
+  viewCards: Card[]
+  /** ONGOING : ses cartes n'ont pas de flèche pour y être envoyées. */
+  focusListId: ID | undefined
 }) {
   const store = useStore()
   /** Onglet voulu. La liste a pu disparaître : c'est `active` qui tranche. */
@@ -102,8 +113,15 @@ export function PoolPanel({
     data: { type: 'container', listId: active?.id },
   })
 
-  const cards = active ? cardsOf(active.id) : []
-  const countOf = (list: List) => cardsOf(list.id).filter((card) => !isSeparator(card.title)).length
+  /** L'onglet ouvert est-il REMINDER, qui rassemble au lieu de contenir ? */
+  const view = active !== undefined && active.id === viewListId
+  const cards = view ? viewCards : active ? cardsOf(active.id) : []
+  const countOf = (list: List) =>
+    list.id === viewListId
+      ? viewCards.length
+      : cardsOf(list.id).filter((card) => !isSeparator(card.title)).length
+  const labelsOf = (card: Card) =>
+    card.labelIds.map((id) => labelsById.get(id)).filter((label): label is Label => label !== undefined)
   /** La liste visée par le clic droit — elle a pu être supprimée entre-temps. */
   const menuList = menu ? lists.find((list) => list.id === menu.listId) : undefined
 
@@ -208,7 +226,9 @@ export function PoolPanel({
           glissement, il s'ouvre : on voit où la carte va tomber. Clic droit :
           les actions de la liste. Et il se déplace : l'ordre des onglets est
           celui des listes du tableau. */}
-      <div className="flex flex-wrap items-center gap-1 border-b border-line px-2 py-1.5">
+      {/* Une seule ligne, quoi qu'il arrive (demande user) : les onglets se
+          serrent et tronquent leur nom plutôt que de passer à la ligne. */}
+      <div className="flex items-center gap-0.5 overflow-hidden border-b border-line px-1.5 py-1.5">
         {lists.map((list) => (
           <PoolTab
             key={list.id}
@@ -238,37 +258,79 @@ export function PoolPanel({
       </div>
 
       <div ref={setDropRef} className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
-        <SortableContext items={cards.map((card) => card.id)} strategy={verticalListSortingStrategy}>
+        {view ? (
+          /* REMINDER ne montre pas une liste mais une vue : ses cartes vivent
+             ailleurs, dans TODAY, dans ONGOING, dans l'attente. On ne les
+             déplace donc pas d'ici — elles s'ouvrent, se cochent, et partent
+             dans ONGOING par leur flèche. */
           <div className="flex flex-col gap-1.5">
-            {cards.map((card) =>
-              isSeparator(card.title) ? (
-                <SeparatorTile key={card.id} card={card} />
-              ) : (
-                <CardTile
-                  key={card.id}
+            {cards.map((card) => (
+              <div
+                key={card.id}
+                role="button"
+                tabIndex={0}
+                className="cursor-pointer text-left"
+                onClick={() => onOpenCard(card.id)}
+                onKeyDown={(event) => {
+                  if (event.key !== 'Enter') return
+                  event.preventDefault()
+                  onOpenCard(card.id)
+                }}
+              >
+                <CardFace
                   card={card}
-                  labels={card.labelIds
-                    .map((id) => labelsById.get(id))
-                    .filter((label): label is Label => label !== undefined)}
+                  labels={labelsOf(card)}
                   goal={card.goalId ? goalsById.get(card.goalId) : undefined}
-                  onOpen={() => onOpenCard(card.id)}
                   onToggleDone={() => void store.setCardDone(card.id, card.doneAt === null)}
-                  // En queue d'ONGOING : un nouvel onglet à droite, sans
-                  // changer celui qu'on a sous les yeux.
-                  onSendOngoing={() => void store.sendCardTo(card.id, LIST_ONGOING, 'end')}
-                  nesting={nesting}
+                  onSendOngoing={
+                    card.listId === focusListId
+                      ? undefined
+                      : () => void store.sendCardTo(card.id, LIST_ONGOING, 'end')
+                  }
                 />
-              ),
-            )}
+              </div>
+            ))}
           </div>
-        </SortableContext>
+        ) : (
+          <SortableContext
+            items={cards.map((card) => card.id)}
+            strategy={verticalListSortingStrategy}
+          >
+            <div className="flex flex-col gap-1.5">
+              {cards.map((card) =>
+                isSeparator(card.title) ? (
+                  <SeparatorTile key={card.id} card={card} />
+                ) : (
+                  <CardTile
+                    key={card.id}
+                    card={card}
+                    labels={labelsOf(card)}
+                    goal={card.goalId ? goalsById.get(card.goalId) : undefined}
+                    onOpen={() => onOpenCard(card.id)}
+                    onToggleDone={() => void store.setCardDone(card.id, card.doneAt === null)}
+                    // En queue d'ONGOING : un nouvel onglet à droite, sans
+                    // changer celui qu'on a sous les yeux.
+                    onSendOngoing={() => void store.sendCardTo(card.id, LIST_ONGOING, 'end')}
+                    nesting={nesting}
+                  />
+                ),
+              )}
+            </div>
+          </SortableContext>
+        )}
         {active === undefined ? (
           <p className="py-6 text-center text-xs text-muted">Aucune liste de réserve.</p>
         ) : cards.length === 0 ? (
           <p className="py-6 text-center text-xs text-muted">
-            Rien dans « {active.name} ».
-            <br />
-            Dépose une carte ici.
+            {view ? (
+              'Aucune carte datée.'
+            ) : (
+              <>
+                Rien dans « {active.name} ».
+                <br />
+                Dépose une carte ici.
+              </>
+            )}
           </p>
         ) : null}
       </div>
@@ -499,7 +561,7 @@ function PoolTab({
         onDropTab()
       }}
       className={cx(
-        'rounded-lg px-2 py-1 text-xs font-semibold transition-colors',
+        'flex min-w-0 items-center gap-0.5 rounded-lg px-1 py-1 text-[11px] font-semibold tracking-tight transition-colors',
         active
           ? 'bg-accent/15 text-accent'
           : 'text-muted hover:bg-surface hover:text-ink',
@@ -508,14 +570,14 @@ function PoolTab({
       )}
       title={`Voir « ${list.name} » — glisser pour ranger`}
     >
-      {list.name}
+      <span className="truncate">{list.name}</span>
       {/* Largeur fixe, et non ajustée au nombre : pendant un glissement le
           compte bouge (la carte en l'air est déjà comptée dans sa liste
           d'arrivée), et un chiffre de plus suffisait à décaler la barre sous le
           curseur — donc à désigner un autre onglet, qui s'ouvrait, qui la
           décalait encore. Deux chiffres couvrent ce qu'une liste de réserve
           porte. */}
-      <span className="ml-1 inline-block min-w-[2ch] text-center tabular-nums opacity-70">
+      <span className="inline-block min-w-[1.5ch] shrink-0 text-center tabular-nums opacity-70">
         {count}
       </span>
     </button>

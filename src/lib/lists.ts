@@ -8,7 +8,7 @@
  * liste est créée au moment de l'envoi plutôt que de perdre la carte.
  */
 
-import { toDay } from './dates'
+import { daysBetween, toDay } from './dates'
 
 /** Une copie de carte modèle atterrit ici : c'est une tâche à faire. */
 export const LIST_TODAY = 'TODAY'
@@ -84,4 +84,51 @@ export const LIST_DONE = 'DONE'
  */
 export function isDoneList(list: { name: string }): boolean {
   return list.name.trim().toLowerCase() === LIST_DONE.toLowerCase()
+}
+
+/** Une semaine de travail devant soi : à sept jours de l'échéance, c'est ici. */
+export const LIST_THIS_WEEK = 'THIS WEEK'
+
+export function isThisWeekList(list: { name: string }): boolean {
+  return list.name.trim().toLowerCase() === LIST_THIS_WEEK.toLowerCase()
+}
+
+/** Les cartes datées encore loin patientent là, hors de la réserve du jour. */
+export const LIST_REMINDER = 'REMINDER'
+
+/**
+ * Cette liste est-elle REMINDER ? Son onglet, à gauche de THIS WEEK, n'affiche
+ * pas que ses cartes : il rassemble TOUTES les cartes datées du tableau, où
+ * qu'elles soient ([[features/board/PoolPanel.tsx]]). D'où son nom au
+ * singulier d'une liste et son rôle de vue.
+ */
+export function isReminderList(list: { name: string }): boolean {
+  return list.name.trim().toLowerCase() === LIST_REMINDER.toLowerCase()
+}
+
+/**
+ * Les quatre listes que la date d'une carte commande : elle s'y range toute
+ * seule, à mesure que l'échéance approche ([[lib/state.tsx]], `routeByDue`).
+ * Partout ailleurs — ONGOING, l'attente — une carte datée ne bouge pas : on
+ * l'y a mise exprès (demande user).
+ */
+export function isRoutedList(list: { name: string }): boolean {
+  return (
+    isReminderList(list) || isThisWeekList(list) || isTomorrowList(list) || isTodayList(list)
+  )
+}
+
+/**
+ * Où une carte datée doit se trouver le jour `day`.
+ *
+ * Le jour même (ou en retard) : TODAY. La veille : TOMORROW. Dans la semaine :
+ * THIS WEEK. Au-delà : REMINDER, où elle attend son tour sans encombrer la
+ * réserve — son onglet continue de la montrer.
+ */
+export function listForDue(dueOn: string, day: string): string {
+  const days = daysBetween(day, dueOn)
+  if (days <= 0) return LIST_TODAY
+  if (days === 1) return LIST_TOMORROW
+  if (days <= 7) return LIST_THIS_WEEK
+  return LIST_REMINDER
 }
