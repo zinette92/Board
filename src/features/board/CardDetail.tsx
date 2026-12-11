@@ -71,6 +71,22 @@ function formatBytes(size: number): string {
   return `${(size / 1024 / 1024).toFixed(1)} Mo`
 }
 
+/**
+ * Combien de fiches sont ouvertes EN FENÊTRE, à cet instant.
+ *
+ * La fiche du bureau (ONGOING) reste montée derrière la fenêtre qu'on ouvre
+ * par-dessus elle : deux fiches vivantes, et deux écouteurs de clavier sur le
+ * document. « - » ajoutait donc une checklist aux deux cartes à la fois (bug
+ * user). Un compteur de module plutôt qu'un état : il se lit à la frappe,
+ * sans faire rendre qui que ce soit.
+ */
+let windowedDetails = 0
+
+/** Une fiche est-elle ouverte en fenêtre ? Les raccourcis du tableau s'y plient. */
+export function cardWindowOpen(): boolean {
+  return windowedDetails > 0
+}
+
 export function CardDetail({
   cardId,
   onClose,
@@ -325,10 +341,23 @@ function CardDetailBody({
   const addChecklistRef = useRef(addChecklist)
   addChecklistRef.current = addChecklist
 
+  // Cette fiche-ci est ouverte en fenêtre : elle est seule à répondre au
+  // clavier tant qu'elle est là. Voir `windowedDetails`.
+  useEffect(() => {
+    if (inline) return
+    windowedDetails += 1
+    return () => {
+      windowedDetails -= 1
+    }
+  }, [inline])
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== '-' || event.ctrlKey || event.metaKey || event.altKey) return
       if (event.repeat || previewRef.current || planModeRef.current) return
+      // La fiche du bureau se tait sous une fenêtre ouverte par-dessus elle :
+      // sans cela, « - » ajoutait une checklist aux DEUX cartes (bug user).
+      if (inline && windowedDetails > 0) return
       // Jamais pendant une saisie : le raccourci mangerait le tiret tapé.
       const target = event.target as HTMLElement | null
       if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
@@ -337,7 +366,7 @@ function CardDetailBody({
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [])
+  }, [inline])
 
   const saveTitle = () => {
     const next = title.trim()
