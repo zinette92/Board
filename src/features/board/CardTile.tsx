@@ -94,6 +94,7 @@ export function CardFace({
   onToggleWaiting,
   onSendOngoing,
   planTitle,
+  onHide,
   family,
 }: {
   card: Card
@@ -115,6 +116,12 @@ export function CardFace({
    * rail d'agenda. Absente de l'aperçu de glissement, qui n'est qu'une image.
    */
   planTitle?: string
+  /**
+   * Présent : un œil apparaît au survol et met la carte de côté — elle
+   * disparaît de la colonne sans rien changer d'autre (demande user). Réservé
+   * au panneau d'attente, qui sait les faire revenir.
+   */
+  onHide?: () => void
   /**
    * La place de la carte dans sa famille, quand la colonne en tient compte
    * ([[lib/nesting.ts]]). Absente de l'aperçu de glissement.
@@ -141,9 +148,11 @@ export function CardFace({
     <article
       className={cx(
         'group relative rounded-lg border border-line bg-surface px-2.5 py-2 text-left shadow-sm transition-colors',
-        // Réserve la place du sablier et de la flèche, pour que les
-        // étiquettes et le titre ne passent pas dessous.
-        card.waiting && onSendOngoing ? 'pr-11' : (card.waiting || onSendOngoing) && 'pr-7',
+        // Réserve la place des boutons du coin, pour que les étiquettes et le
+        // titre ne passent pas dessous.
+        [null, 'pr-7', 'pr-11', 'pr-16'][
+          (card.waiting ? 1 : 0) + (onSendOngoing ? 1 : 0) + (onHide ? 1 : 0)
+        ],
         dragging ? 'rotate-1 shadow-lg' : 'hover:border-accent/50',
       )}
     >
@@ -189,6 +198,26 @@ export function CardFace({
             }}
           >
             ⏳
+          </button>
+        ) : null}
+
+        {/* Mettre la carte de côté : elle quitte la colonne, rien d'autre ne
+            bouge. Au survol seulement — c'est un geste de rangement, pas une
+            action de tous les jours. */}
+        {onHide ? (
+          <button
+            type="button"
+            title="Masquer cette carte de la colonne"
+            aria-label="Masquer cette carte"
+            onPointerDown={(event) => event.stopPropagation()}
+            onMouseDown={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.stopPropagation()
+              onHide()
+            }}
+            className="grid size-5 place-items-center rounded text-[11px] leading-none text-muted opacity-0 transition-opacity group-hover:opacity-100 hover:text-accent focus-visible:opacity-100"
+          >
+            👁
           </button>
         ) : null}
 
@@ -364,6 +393,7 @@ export function CardTile({
   onOpen,
   onToggleDone,
   onSendOngoing,
+  onHide,
   nesting,
 }: {
   card: Card
@@ -373,6 +403,8 @@ export function CardTile({
   onToggleDone: () => void
   /** Voir [[CardFace]] : la flèche vers ONGOING, réservée à la réserve. */
   onSendOngoing?: () => void
+  /** Voir [[CardFace]] : l'œil qui met de côté, réservé au panneau d'attente. */
+  onHide?: () => void
   /** Les familles de la colonne, quand elle en affiche ([[lib/nesting.ts]]). */
   nesting?: Nesting
 }) {
@@ -463,6 +495,7 @@ export function CardTile({
         onToggleDone={onToggleDone}
         onToggleWaiting={() => void store.setCardWaiting(card.id, false)}
         onSendOngoing={onSendOngoing}
+        onHide={onHide}
         family={family}
       />
     </div>

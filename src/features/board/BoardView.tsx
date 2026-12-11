@@ -47,7 +47,7 @@ import { cardWindowOpen } from './CardDetail'
 import { CardFace } from './CardTile'
 import { ListColumn, tabTitle } from './ListColumn'
 import { PoolPanel } from './PoolPanel'
-import { WaitingPanel } from './WaitingPanel'
+import { WaitingPanel, useWaitingFilter } from './WaitingPanel'
 
 /** `list:<id>` pour les colonnes, l'identifiant nu pour les cartes : les deux familles cohabitent dans un même DndContext. */
 const LIST_PREFIX = 'list:'
@@ -271,6 +271,9 @@ export function BoardView({ board, onOpenCard }: { board: Board; onOpenCard: (id
   /** Qui est née de quelle étape, et de quelle carte ([[lib/nesting.ts]]). */
   const links = useMemo(() => readLinks(boardCards), [boardCards])
 
+  /** Ce que le panneau d'attente affiche ([[features/board/WaitingPanel.tsx]]). */
+  const waitingFilter = useWaitingFilter()
+
   /**
    * Les familles repliées à la main. Un choix d'affichage, gardé en mémoire
    * et jamais écrit en base : au rechargement, tout est déplié — ce qui
@@ -301,6 +304,12 @@ export function BoardView({ board, onOpenCard }: { board: Board; onOpenCard: (id
     for (const list of columns) {
       const ids = boardCards
         .filter((card) => card.listId === list.id)
+        // Le panneau d'attente trie par étiquette et met des cartes de côté
+        // ([[features/board/WaitingPanel.tsx]]). Le tri se fait ici, dans
+        // l'ordre même que lit le glisser-déposer : une carte retirée de
+        // l'affichage mais restée dans cet ordre, et une carte lâchée se
+        // poserait à côté d'une invisible.
+        .filter((card) => list.id !== waitingList?.id || waitingFilter.keeps(card))
         .sort(byPosition)
         .map((card) => card.id)
       // Le bureau n'affiche pas des vignettes mais des onglets : rien ne s'y
@@ -315,7 +324,7 @@ export function BoardView({ board, onOpenCard }: { board: Board; onOpenCard: (id
       for (const [id, count] of column.daughters) daughters.set(id, count)
     }
     return { arrangement, depth, daughters }
-  }, [columns, boardCards, links, folded, focusList])
+  }, [columns, boardCards, links, folded, focusList, waitingList, waitingFilter])
 
   const baseArrangement = nested.arrangement
 
@@ -564,10 +573,12 @@ export function BoardView({ board, onOpenCard }: { board: Board; onOpenCard: (id
             <WaitingPanel
               list={waitingList}
               cards={cardsOfList(waitingList.id)}
+              everything={boardCards.filter((card) => card.listId === waitingList.id)}
               labelsById={labelsById}
               goalsById={goalsById}
               onOpenCard={onOpenCard}
               nesting={nesting}
+              filter={waitingFilter}
             />
           ) : null}
         </div>
