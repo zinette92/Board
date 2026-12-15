@@ -113,8 +113,13 @@ export function ConfirmButton({
 
 /* --------------------------------------------------------------------- Champs */
 
+/**
+ * Le socle commun des saisies. Coins francs, anneau d'accent au focus plutôt
+ * qu'un simple trait, et de l'air autour du texte : c'est ce qui sépare un
+ * champ d'aujourd'hui d'un champ de 2010.
+ */
 const CONTROL =
-  'w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 text-sm text-ink placeholder:text-muted/70 transition-colors focus:border-accent focus:outline-none'
+  'w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink shadow-sm placeholder:text-muted/60 transition-colors focus:border-accent focus:ring-2 focus:ring-accent/25 focus:outline-none'
 
 /* `ComponentProps` plutôt que `InputHTMLAttributes` : inclut `ref`, que React 19
    transmet comme une prop ordinaire aux composants fonction. */
@@ -149,6 +154,120 @@ export function Field({
       {children}
       {hint ? <span className="mt-1 block text-xs text-muted">{hint}</span> : null}
     </label>
+  )
+}
+
+/* -------------------------------------------------------------------- Nombres */
+
+const STEPPER =
+  'grid w-9 shrink-0 place-items-center text-base leading-none text-muted transition-colors select-none hover:bg-surface-2 hover:text-ink active:bg-accent/15 active:text-accent disabled:pointer-events-none disabled:opacity-30'
+
+/**
+ * Un nombre se règle plutôt qu'il ne se tape : − et + encadrent la valeur, la
+ * frappe reste possible au milieu, et l'unité s'affiche dans le champ.
+ *
+ * Volontairement `type="text"` avec un clavier numérique : les flèches natives
+ * de `type="number"` — minuscules, grises, visibles au survol seulement —
+ * sont ce qui donnait au formulaire son air de vieux site. La virgule est
+ * acceptée, les traînes de flottants (0.1 + 0.2) coupées.
+ */
+export function NumberField({
+  value,
+  onChange,
+  min,
+  max,
+  step = 1,
+  unit,
+  className,
+  ...rest
+}: {
+  value: number
+  onChange: (next: number) => void
+  min?: number
+  max?: number
+  /** Le pas des boutons ; la frappe, elle, accepte les décimales. */
+  step?: number
+  unit?: string
+  className?: string
+} & Omit<ComponentProps<'input'>, 'value' | 'onChange' | 'min' | 'max' | 'step' | 'className'>) {
+  /** Ce qui est en train d'être tapé ; null = on affiche la valeur posée. */
+  const [draft, setDraft] = useState<string | null>(null)
+
+  const clamp = (n: number) =>
+    Math.min(max ?? Number.MAX_SAFE_INTEGER, Math.max(min ?? Number.MIN_SAFE_INTEGER, n))
+  const tidy = (n: number) => Number(n.toFixed(4))
+  const bump = (delta: number) => {
+    setDraft(null)
+    onChange(clamp(tidy(value + delta)))
+  }
+  const commit = () => {
+    if (draft === null) return
+    const parsed = Number(draft.replace(',', '.').trim())
+    setDraft(null)
+    // Saisie incomprise : on revient à la valeur d'avant plutôt que d'inventer.
+    if (draft.trim() !== '' && Number.isFinite(parsed)) onChange(clamp(tidy(parsed)))
+  }
+
+  return (
+    <div
+      className={cx(
+        'inline-flex h-9.5 items-stretch overflow-hidden rounded-xl border border-line bg-surface shadow-sm transition-colors focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25',
+        className,
+      )}
+    >
+      <button
+        type="button"
+        aria-label="Diminuer"
+        tabIndex={-1}
+        disabled={min !== undefined && value <= min}
+        onClick={() => bump(-step)}
+        className={STEPPER}
+      >
+        −
+      </button>
+      <input
+        inputMode="decimal"
+        value={draft ?? String(value)}
+        // Un clic sélectionne tout : on tape par-dessus sans effacer d'abord.
+        onFocus={(event) => event.target.select()}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault()
+            commit()
+            event.currentTarget.blur()
+          }
+          if (event.key === 'Escape') setDraft(null)
+          if (event.key === 'ArrowUp') {
+            event.preventDefault()
+            bump(step)
+          }
+          if (event.key === 'ArrowDown') {
+            event.preventDefault()
+            bump(-step)
+          }
+        }}
+        className={cx(
+          'w-16 min-w-0 flex-1 bg-transparent text-center text-base font-semibold text-ink tabular-nums outline-none',
+          unit && 'pl-1.5',
+        )}
+        {...rest}
+      />
+      {unit ? (
+        <span className="self-center pr-1.5 pl-0.5 text-xs text-muted">{unit}</span>
+      ) : null}
+      <button
+        type="button"
+        aria-label="Augmenter"
+        tabIndex={-1}
+        disabled={max !== undefined && value >= max}
+        onClick={() => bump(step)}
+        className={STEPPER}
+      >
+        +
+      </button>
+    </div>
   )
 }
 

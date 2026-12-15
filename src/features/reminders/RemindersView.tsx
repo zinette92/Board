@@ -6,6 +6,7 @@ import {
   ConfirmButton,
   Field,
   Modal,
+  NumberField,
   Pill,
   Select,
   TextArea,
@@ -1207,20 +1208,13 @@ function ReminderEditor({
           {mode === 'interval' && reminder.repeat?.kind === 'interval' ? (
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <span className="text-sm text-muted">Tous les</span>
-              <TextInput
-                type="number"
+              <NumberField
                 min={1}
                 value={reminder.repeat.interval}
-                className="w-20"
                 aria-label="Intervalle"
-                onChange={(event) => {
+                onChange={(next) => {
                   if (reminder.repeat?.kind !== 'interval') return
-                  set({
-                    repeat: {
-                      ...reminder.repeat,
-                      interval: Math.max(1, Number(event.target.value) || 1),
-                    },
-                  })
+                  set({ repeat: { ...reminder.repeat, interval: Math.max(1, next) } })
                 }}
               />
               <Select
@@ -1270,15 +1264,12 @@ function ReminderEditor({
               Notification
             </span>
             <div className="flex items-center gap-2">
-              <TextInput
-                type="number"
+              <NumberField
                 min={0}
                 max={365}
                 value={reminder.leadDays}
-                className="w-20"
-                onChange={(event) =>
-                  set({ leadDays: Math.max(0, Math.min(365, Number(event.target.value) || 0)) })
-                }
+                aria-label="Jours avant"
+                onChange={(next) => set({ leadDays: next })}
               />
               <span className="text-xs text-muted">jours avant</span>
             </div>
@@ -1338,19 +1329,24 @@ function PostponeButton({ reminder, on }: { reminder: Reminder; on: string }) {
                 <span className="shrink-0 text-xs text-muted">{formatDay(choice.day)}</span>
               </button>
             ))}
-            <label className="mt-1 flex flex-col gap-1 border-t border-line px-2 pt-2 pb-1">
-              <span className="text-xs font-semibold tracking-wide text-muted uppercase">
-                Une autre date
-              </span>
-              <input
-                type="date"
-                min={addDays(from, 1)}
-                className="w-full rounded-lg border border-line bg-surface px-2 py-1 text-sm text-ink focus:border-accent focus:outline-none"
-                onChange={(event) => {
-                  if (event.target.value) postpone(event.target.value)
-                }}
+            {/* Le calendrier maison plutôt que le champ date du navigateur :
+                même geste ici et partout ailleurs dans l'outil. */}
+            <div className="mt-1 border-t border-line px-2 pt-2 pb-1">
+              <DatePicker
+                day={null}
+                onSelect={(picked) => postpone(picked)}
+                trigger={(toggle) => (
+                  <button
+                    type="button"
+                    onClick={toggle}
+                    className="flex w-full items-center gap-2 rounded-lg px-1 py-1 text-left text-sm text-muted transition-colors hover:text-ink"
+                  >
+                    <span>📅</span>
+                    <span>Une autre date…</span>
+                  </button>
+                )}
               />
-            </label>
+            </div>
           </div>
         </>
       ) : null}

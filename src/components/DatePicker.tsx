@@ -23,10 +23,23 @@ function useEscapeFirst(active: boolean, onEscape: () => void) {
 
 const WEEKDAYS = ['lu', 'ma', 'me', 'je', 've', 'sa', 'di']
 
+const MONTH_ARROW =
+  'grid size-8 shrink-0 place-items-center rounded-full text-base leading-none text-muted transition-colors hover:bg-surface-2 hover:text-ink'
+
+/** Les dates que l'on pose sans réfléchir, en bas du calendrier. */
+const QUICK_DAYS = [
+  { label: "Aujourd'hui", plus: 0 },
+  { label: 'Demain', plus: 1 },
+  { label: '+7 j', plus: 7 },
+]
+
 const monthFormatter = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' })
 
+/** Les heures que l'on pose le plus souvent — un geste au lieu d'une frappe. */
+const QUICK_TIMES = ['09:00', '12:00', '14:00', '18:00']
+
 /**
- * L'heure : un champ de texte, et des chiffres.
+ * L'heure : des jetons pour les heures courantes, un champ pour le reste.
  *
  * « 10 » donne 10:00, « 1020 » donne 10:20, « 930 » donne 09:30 — les
  * séparateurs sont ignorés, l'heure est toujours sur 24 heures. Ni roues
@@ -52,32 +65,51 @@ function TimeFields({
   }
 
   return (
-    <div className="flex items-center justify-center gap-1.5">
-      <span className="mr-auto text-xs text-muted">Heure</span>
-      <input
-        aria-label="Heure"
-        inputMode="numeric"
-        placeholder="HH:MM"
-        value={draft ?? time ?? ''}
-        // Un clic sélectionne tout : on tape par-dessus sans effacer d'abord.
-        onFocus={(event) => event.target.select()}
-        onChange={(event) => setDraft(event.target.value)}
-        onBlur={commit}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') {
-            event.preventDefault()
-            commit()
-            event.currentTarget.blur()
-          }
-          if (event.key === 'Escape') setDraft(null)
-        }}
-        className="w-20 rounded-lg border border-line bg-surface px-2 py-1 text-center text-base font-semibold text-ink tabular-nums shadow-sm transition-colors placeholder:text-sm placeholder:font-normal placeholder:text-muted/50 focus:border-accent focus:ring-2 focus:ring-accent/25 focus:outline-none"
-      />
-      {time ? (
-        <IconButton label="Sans heure" onClick={() => onChange(null)}>
-          ✕
-        </IconButton>
-      ) : null}
+    <div className="space-y-1.5">
+      <div className="flex items-center gap-2">
+        <span className="text-[11px] font-semibold tracking-wide text-muted uppercase">Heure</span>
+        <input
+          aria-label="Heure"
+          inputMode="numeric"
+          placeholder="--:--"
+          value={draft ?? time ?? ''}
+          // Un clic sélectionne tout : on tape par-dessus sans effacer d'abord.
+          onFocus={(event) => event.target.select()}
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={commit}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault()
+              commit()
+              event.currentTarget.blur()
+            }
+            if (event.key === 'Escape') setDraft(null)
+          }}
+          className="ml-auto h-9 w-[4.75rem] rounded-xl border border-line bg-surface text-center text-base font-semibold text-ink tabular-nums shadow-sm transition-colors placeholder:font-normal placeholder:text-muted/40 focus:border-accent focus:ring-2 focus:ring-accent/25 focus:outline-none"
+        />
+        {time ? (
+          <IconButton label="Sans heure" onClick={() => onChange(null)}>
+            ✕
+          </IconButton>
+        ) : null}
+      </div>
+      <div className="flex gap-1">
+        {QUICK_TIMES.map((quick) => (
+          <button
+            key={quick}
+            type="button"
+            onClick={() => onChange(quick)}
+            className={cx(
+              'flex-1 rounded-full py-1 text-[11px] font-semibold tabular-nums transition-colors',
+              time === quick
+                ? 'bg-accent text-accent-ink'
+                : 'bg-surface-2 text-muted hover:text-ink',
+            )}
+          >
+            {quick}
+          </button>
+        ))}
+      </div>
     </div>
   )
 }
@@ -181,36 +213,36 @@ export function DatePicker({
           <div className="fixed inset-0 z-10" onMouseDown={close} />
           <div
             ref={panel}
-            className="fixed z-20 w-64 rounded-xl border border-line bg-surface p-2.5 shadow-xl"
+            className="fixed z-20 w-72 rounded-2xl border border-line bg-surface p-3 shadow-2xl"
             style={{ top: pos?.top ?? -9999, left: pos?.left ?? -9999 }}
           >
-            <div className="mb-1.5 flex items-center gap-1">
-              <span className="flex-1 pl-1 text-sm font-semibold capitalize">
+            <div className="mb-2 flex items-center">
+              <span className="flex-1 text-sm font-semibold capitalize">
                 {monthFormatter.format(anchor)}
               </span>
-              <Button
-                size="sm"
-                variant="ghost"
+              <button
+                type="button"
                 aria-label="Mois précédent"
                 onClick={() => setAnchor(new Date(anchor.getFullYear(), anchor.getMonth() - 1, 1))}
+                className={MONTH_ARROW}
               >
                 ‹
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
+              </button>
+              <button
+                type="button"
                 aria-label="Mois suivant"
                 onClick={() => setAnchor(new Date(anchor.getFullYear(), anchor.getMonth() + 1, 1))}
+                className={MONTH_ARROW}
               >
                 ›
-              </Button>
+              </button>
             </div>
 
             <div className="grid grid-cols-7 gap-0.5">
               {WEEKDAYS.map((weekday) => (
                 <span
                   key={weekday}
-                  className="py-0.5 text-center text-[10px] font-semibold text-muted uppercase"
+                  className="pb-1 text-center text-[10px] font-semibold tracking-wide text-muted/70 uppercase"
                 >
                   {weekday}
                 </span>
@@ -225,13 +257,18 @@ export function DatePicker({
                     type="button"
                     onClick={() => pick(cell)}
                     className={cx(
-                      'grid size-8 place-items-center rounded-md text-xs tabular-nums transition-colors',
+                      // Des pastilles rondes, assez grandes pour le pouce : la
+                      // grille serrée aux petits carrés faisait « calendrier
+                      // d'intranet ».
+                      'grid size-9 place-items-center rounded-full text-[13px] tabular-nums transition-colors',
                       selected
-                        ? 'bg-accent font-semibold text-accent-ink'
+                        ? 'bg-accent font-bold text-accent-ink shadow-sm'
                         : cx(
                             'hover:bg-surface-2',
-                            inMonth ? 'text-ink' : 'text-muted/50',
-                            isToday && 'font-bold text-accent',
+                            inMonth ? 'text-ink' : 'text-muted/40',
+                            // Aujourd'hui se repère à son anneau, même quand un
+                            // autre jour est choisi.
+                            isToday && 'font-bold text-accent ring-1 ring-accent/50 ring-inset',
                           ),
                     )}
                   >
@@ -242,7 +279,7 @@ export function DatePicker({
             </div>
 
             {withTime ? (
-              <div className="mt-2 border-t border-line pt-2">
+              <div className="mt-2.5 border-t border-line pt-2.5">
                 <TimeFields
                   time={time ?? null}
                   onChange={(next) => onSelect(day ?? todayDay, next)}
@@ -250,13 +287,25 @@ export function DatePicker({
               </div>
             ) : null}
 
-            <div className="mt-2 flex items-center gap-1.5 border-t border-line pt-2">
-              <Button size="sm" variant="ghost" onClick={() => pick(todayDay)}>
-                Aujourd'hui
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => pick(addDays(todayDay, 1))}>
-                Demain
-              </Button>
+            <div className="mt-2.5 flex items-center gap-1 border-t border-line pt-2.5">
+              {QUICK_DAYS.map((quick) => {
+                const target = addDays(todayDay, quick.plus)
+                return (
+                  <button
+                    key={quick.label}
+                    type="button"
+                    onClick={() => pick(target)}
+                    className={cx(
+                      'rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors',
+                      day === target
+                        ? 'bg-accent text-accent-ink'
+                        : 'bg-surface-2 text-muted hover:text-ink',
+                    )}
+                  >
+                    {quick.label}
+                  </button>
+                )
+              })}
               {day && onClear ? (
                 <Button
                   size="sm"

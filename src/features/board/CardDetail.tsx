@@ -13,6 +13,7 @@ import {
   IconButton,
   InlineEdit,
   Modal,
+  NumberField,
   Pill,
   ProgressBar,
   Select,
@@ -1325,16 +1326,13 @@ function CardDetailBody({
               </label>
               <label>
                 <span className="mb-1 block text-[11px] text-muted">Contribution</span>
-                <TextInput
-                  type="number"
-                  step="any"
+                <NumberField
                   min={0}
                   disabled={!goal}
                   value={card.contribution}
-                  className="w-28"
-                  onChange={(event) =>
-                    store.updateCard(card.id, { contribution: Number(event.target.value) || 0 })
-                  }
+                  unit={goal?.unit}
+                  aria-label="Contribution"
+                  onChange={(next) => void store.updateCard(card.id, { contribution: next })}
                 />
               </label>
             </div>

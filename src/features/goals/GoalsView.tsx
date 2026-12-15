@@ -8,6 +8,7 @@ import {
   IconButton,
   InlineEdit,
   Modal,
+  NumberField,
   OverdueBadge,
   Pill,
   ProgressBar,
@@ -1281,24 +1282,24 @@ function GoalEditor({
           <Criterion letter="M" name="Mesurable" done={criteria[1].filled}>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Cible">
-              <TextInput
-                type="number"
-                step="any"
+              <NumberField
                 min={0}
                 value={draft.target}
-                onChange={(event) => set('target', Number(event.target.value) || 0)}
+                unit={draft.unit || undefined}
+                aria-label="Cible"
+                onChange={(next) => set('target', next)}
               />
             </Field>
             <Field
               label="Déjà acquis"
               hint="Le reste avance tout seul avec les tâches terminées."
             >
-              <TextInput
-                type="number"
-                step="any"
+              <NumberField
                 min={0}
                 value={draft.manualProgress}
-                onChange={(event) => set('manualProgress', Number(event.target.value) || 0)}
+                unit={draft.unit || undefined}
+                aria-label="Déjà acquis"
+                onChange={(next) => set('manualProgress', next)}
               />
             </Field>
           </div>
@@ -1749,7 +1750,8 @@ function MilestonesEditor({
                   <Button
                     size="sm"
                     className={cx(
-                      'w-32 justify-start',
+                      /* Hauteur alignée sur le champ de valeur, texte menu. */
+                      'h-9.5! w-32 justify-start',
                       afterDeadline && 'border-danger text-danger',
                     )}
                     title={afterDeadline ? "Ce palier tombe après l'échéance de l'objectif" : undefined}
@@ -1759,17 +1761,12 @@ function MilestonesEditor({
                   </Button>
                 )}
               />
-              <TextInput
-                type="number"
-                step="any"
+              <NumberField
                 value={milestone.target}
-                className="w-24"
+                unit={goal.unit}
                 aria-label="Valeur du palier"
-                onChange={(event) =>
-                  patch(milestone.id, { target: Number(event.target.value) || 0 })
-                }
+                onChange={(next) => patch(milestone.id, { target: next })}
               />
-              <span className="text-xs text-muted">{goal.unit}</span>
               <TextInput
                 value={milestone.label}
                 placeholder="Note (facultatif)"
