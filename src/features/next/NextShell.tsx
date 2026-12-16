@@ -3,7 +3,6 @@ import type { ReactNode } from 'react'
 
 import { cx } from '../../components/ui'
 import { AutomationsView } from '../automations/AutomationsView'
-import { CardDetail } from '../board/CardDetail'
 import { DoneArchive } from '../board/DoneArchive'
 import { GoalsView } from '../goals/GoalsView'
 import { NotesView } from '../notes/NotesView'
@@ -17,6 +16,7 @@ import type { UiMode } from '../../lib/uiMode'
 import { useToday } from '../../lib/useToday'
 import type { ID } from '../../lib/types'
 
+import { CardDrawer } from './CardDrawer'
 import { DayView } from './DayView'
 
 type View = 'board' | 'goals' | 'reminders' | 'notes' | 'routines' | 'automations' | 'settings'
@@ -118,6 +118,7 @@ export function NextShell({
             <DayView
               board={board}
               day={day}
+              railHidden={openCardId !== null}
               onOpenCard={setOpenCardId}
               onOpenDone={() => setDoneOpen(true)}
             />
@@ -150,7 +151,7 @@ export function NextShell({
         ) : null}
       </div>
 
-      {openCardId ? <CardDetail cardId={openCardId} onClose={closeCard} /> : null}
+      {openCardId ? <CardDrawer cardId={openCardId} onClose={closeCard} /> : null}
       {doneOpen ? (
         <DoneArchive onClose={() => setDoneOpen(false)} onOpenCard={setOpenCardId} />
       ) : null}

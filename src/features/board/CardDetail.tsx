@@ -93,6 +93,7 @@ export function CardDetail({
   cardId,
   onClose,
   inline = false,
+  narrow = false,
 }: {
   cardId: ID
   onClose: () => void
@@ -102,6 +103,12 @@ export function CardDetail({
    * travail en cours se lit sans rien ouvrir.
    */
   inline?: boolean
+  /**
+   * Posée dans une colonne étroite — le tiroir de droite de la nouvelle
+   * interface ([[features/next/CardDrawer.tsx]]). La fiche garde tout, mais
+   * renonce au plan de travail côte à côte : 480 px ne font pas deux colonnes.
+   */
+  narrow?: boolean
 }) {
   const store = useStore()
   const card = store.cards.find((item) => item.id === cardId)
@@ -112,7 +119,9 @@ export function CardDetail({
   }, [card, onClose])
 
   if (!card) return null
-  return <CardDetailBody card={card} onClose={onClose} inline={inline} key={card.id} />
+  return (
+    <CardDetailBody card={card} onClose={onClose} inline={inline} narrow={narrow} key={card.id} />
+  )
 }
 
 /**
@@ -124,10 +133,12 @@ function CardDetailBody({
   card,
   onClose,
   inline,
+  narrow,
 }: {
   card: Card
   onClose: () => void
   inline: boolean
+  narrow: boolean
 }) {
   const store = useStore()
   /**
@@ -138,7 +149,8 @@ function CardDetailBody({
    * découpe. En fenêtre la place manque — c'est alors l'un OU l'autre, par la
    * barre du bas.
    */
-  const split = inline
+  // La largeur d'un bureau, oui ; celle d'un tiroir, non.
+  const split = inline && !narrow
   const goal = card.goalId ? store.goals.find((item) => item.id === card.goalId) : undefined
   const boardLists = store.lists
     .filter((item) => item.boardId === card.boardId && item.archivedAt === null)

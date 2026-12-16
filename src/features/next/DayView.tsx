@@ -18,13 +18,18 @@ import type { Board, Card, ID, List } from '../../lib/types'
 
 import { TaskRow } from './TaskRow'
 
-/** Les réserves accessibles à droite, dans l'ordre où elles se présentent. */
+/**
+ * Les listes accessibles à droite, dans l'ordre où elles se présentent. La
+ * journée vit en tête, toujours visible : c'est le retour au point de départ.
+ */
 const RAIL = [
   { key: 'tomorrow', title: 'Demain', list: 'TOMORROW' },
   { key: 'week', title: 'Cette semaine', list: 'THIS WEEK' },
   { key: 'waiting', title: 'En attente', list: 'WAITING' },
   { key: 'backlog', title: 'Backlog', list: 'BACKLOG' },
   { key: 'inbox', title: 'Inbox', list: 'INBOX' },
+  { key: 'pin', title: 'Pin', list: 'PIN' },
+  { key: 'models', title: 'Modèles', list: 'MODELS' },
 ] as const
 
 type RailKey = (typeof RAIL)[number]['key']
@@ -46,11 +51,14 @@ const dayFormatter = new Intl.DateTimeFormat('fr-FR', {
 export function DayView({
   board,
   day,
+  railHidden = false,
   onOpenCard,
   onOpenDone,
 }: {
   board: Board
   day: string
+  /** Une fiche est ouverte à droite : elle prend la place des listes. */
+  railHidden?: boolean
   onOpenCard: (id: ID) => void
   onOpenDone: () => void
 }) {
@@ -111,7 +119,8 @@ export function DayView({
           // L'attente est portée par la colonne OU par la carte elle-même.
           return card.waiting || (list !== undefined && isWaitingList(list))
         })
-      const dock = dockListOf(lists, key === 'backlog' ? 'backlog' : 'inbox')
+      // backlog, inbox, pin, models : les quatre réserves de la barre du bas.
+      const dock = dockListOf(lists, key)
       return dock ? live.filter((card) => card.listId === dock.id) : []
     }
     return new Map(RAIL.map((entry) => [entry.key, pick(entry.key)]))
@@ -254,24 +263,31 @@ export function DayView({
         ) : null}
       </main>
 
-      {/* Les réserves : fermées, comptées, à un clic. */}
+      {/* Les listes : fermées, comptées, à un clic. */}
+      {railHidden ? null : (
       <aside className="w-[280px] shrink-0 overflow-y-auto py-7 pr-6">
         <h2 className="mb-3 pl-3 text-xs font-semibold tracking-[0.08em] text-muted uppercase">
-          Ailleurs
+          Listes
         </h2>
         <div className="rounded-2xl border border-line bg-surface p-1.5">
-          {open !== null ? (
-            <button
-              type="button"
-              onClick={() => setOpen(null)}
-              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm transition-colors hover:bg-surface-2"
+          <button
+            type="button"
+            onClick={() => setOpen(null)}
+            className={cx(
+              'flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm transition-colors',
+              open === null ? 'bg-accent/10 font-semibold text-accent' : 'hover:bg-surface-2',
+            )}
+          >
+            Aujourd'hui
+            <b
+              className={cx(
+                'ml-auto text-[13px] font-semibold tabular-nums',
+                open === null ? 'text-accent' : 'text-muted',
+              )}
             >
-              Aujourd'hui
-              <b className="ml-auto text-[13px] font-semibold text-muted tabular-nums">
-                {todayCards.length}
-              </b>
-            </button>
-          ) : null}
+              {todayCards.length}
+            </b>
+          </button>
           {RAIL.map((entry) => {
             const items = railCards.get(entry.key) ?? []
             const active = open === entry.key
@@ -303,6 +319,7 @@ export function DayView({
           la vue du jour.
         </p>
       </aside>
+      )}
     </div>
   )
 }
