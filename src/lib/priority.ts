@@ -23,7 +23,7 @@ export const PRIORITY_LABELS: Record<CardPriority, string> = {
 export const PRIORITY_SECTIONS: Record<CardPriority, string> = {
   high: 'Priorité haute',
   normal: 'Priorité normale',
-  low: 'Autres tâches planifiées',
+  low: 'Priorité basse',
 }
 
 const RANK: Record<CardPriority, number> = { high: 0, normal: 1, low: 2 }

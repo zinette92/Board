@@ -675,28 +675,35 @@ function CardDetailBody({
             >
               ⏳
             </button>
-            {/* Poignee de planification : se glisse dans le rail d'agenda. */}
-            <span
-              draggable
-              onDragStart={(event) =>
-                setPlanPayload(event.dataTransfer, { title: card.title, labels: labelNames })
-              }
-              title="Glisser vers l'agenda du jour pour donner une heure à cette carte"
-              className="inline-flex h-7 cursor-grab items-center gap-1 rounded-md border border-line px-1.5 text-xs text-muted transition-colors select-none hover:border-accent hover:text-ink active:cursor-grabbing"
-            >
-              ⠿ Planifier
-            </span>
-            {/* Le rail s'ouvre depuis la fiche : il se pose par-dessus son
-                voile, donc la poignée ci-contre a toujours où atterrir. */}
-            <button
-              type="button"
-              title="Ouvrir l'agenda du jour, par-dessus la fiche"
-              aria-label="Ouvrir l'agenda du jour"
-              onClick={() => globalThis.dispatchEvent(new Event(RAIL_OPEN_EVENT))}
-              className="inline-flex h-7 items-center gap-1 rounded-md border border-line px-1.5 text-xs text-muted transition-colors hover:border-accent hover:text-ink"
-            >
-              🗓 Agenda
-            </button>
+            {/* Planifier et Agenda n'existent que là où le rail d'agenda vit :
+                le tiroir de la nouvelle interface n'en a pas, les deux boutons
+                n'y mèneraient nulle part. */}
+            {narrow ? null : (
+              <>
+              {/* Poignee de planification : se glisse dans le rail d'agenda. */}
+              <span
+                draggable
+                onDragStart={(event) =>
+                  setPlanPayload(event.dataTransfer, { title: card.title, labels: labelNames })
+                }
+                title="Glisser vers l'agenda du jour pour donner une heure à cette carte"
+                className="inline-flex h-7 cursor-grab items-center gap-1 rounded-md border border-line px-1.5 text-xs text-muted transition-colors select-none hover:border-accent hover:text-ink active:cursor-grabbing"
+              >
+                ⠿ Planifier
+              </span>
+              {/* Le rail s'ouvre depuis la fiche : il se pose par-dessus son
+                  voile, donc la poignée ci-contre a toujours où atterrir. */}
+              <button
+                type="button"
+                title="Ouvrir l'agenda du jour, par-dessus la fiche"
+                aria-label="Ouvrir l'agenda du jour"
+                onClick={() => globalThis.dispatchEvent(new Event(RAIL_OPEN_EVENT))}
+                className="inline-flex h-7 items-center gap-1 rounded-md border border-line px-1.5 text-xs text-muted transition-colors hover:border-accent hover:text-ink"
+              >
+                🗓 Agenda
+              </button>
+              </>
+            )}
             {card.archivedAt !== null ? <Pill tone="warn">archivée</Pill> : null}
             {done && card.doneAt ? (
               <span className="text-xs font-normal text-muted">

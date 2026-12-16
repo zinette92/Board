@@ -65,7 +65,7 @@ export function DayView({
   const store = useStore()
   /** Réserve ouverte au centre, ou null : la journée. */
   const [open, setOpen] = useState<RailKey | null>(null)
-  const [low, setLow] = useState(false)
+  const [low, setLow] = useState(true)
   const [draft, setDraft] = useState<string | null>(null)
 
   const lists = useMemo(

@@ -61,7 +61,7 @@ export function TaskRow({
       <p
         className={cx(
           'min-w-0 flex-1 truncate text-[15px] leading-snug',
-          card.priority === 'low' ? 'font-normal text-muted' : 'font-medium text-ink',
+          card.priority === 'low' ? 'font-normal text-ink' : 'font-medium text-ink',
         )}
       >
         {card.title}
