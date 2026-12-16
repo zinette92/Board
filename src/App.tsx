@@ -18,6 +18,7 @@ import { byPosition } from './lib/ordering'
 import { pendingOccurrences } from './lib/reminders'
 import { useStore } from './lib/state'
 import { useTheme } from './lib/theme'
+import type { UiMode } from './lib/uiMode'
 import { useToday } from './lib/useToday'
 import type { ID } from './lib/types'
 
@@ -30,7 +31,13 @@ type View =
   | 'automations'
   | 'settings'
 
-export function App() {
+export function App({
+  uiMode,
+  setUiMode,
+}: {
+  uiMode: UiMode
+  setUiMode: (next: UiMode) => void
+}) {
   const store = useStore()
   const { theme, setTheme } = useTheme()
   const [view, setView] = useState<View>('board')
@@ -262,7 +269,9 @@ export function App() {
           onOpenCard={setOpenCardId}
         />
       ) : null}
-      {view === 'settings' ? <SettingsView theme={theme} setTheme={setTheme} /> : null}
+      {view === 'settings' ? (
+        <SettingsView theme={theme} setTheme={setTheme} uiMode={uiMode} setUiMode={setUiMode} />
+      ) : null}
 
       {openCardId ? <CardDetail cardId={openCardId} onClose={closeCard} /> : null}
 

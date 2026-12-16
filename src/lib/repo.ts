@@ -123,6 +123,7 @@ type CardRow = {
   goal_id: string | null
   contribution: number
   label_ids: string[]
+  priority: string
   due_on: string | null
   due_time: string | null
   done_at: string | null
@@ -313,6 +314,8 @@ const card = {
     goalId: r.goal_id,
     contribution: r.contribution,
     labelIds: r.label_ids ?? [],
+    // Colonne ajoutée après coup : les cartes d'avant sont toutes « normale ».
+    priority: (r.priority as Card['priority']) ?? 'normal',
     dueOn: r.due_on,
     dueTime: r.due_time,
     doneAt: r.done_at,
@@ -343,6 +346,7 @@ const card = {
     goal_id: c.goalId,
     contribution: c.contribution,
     label_ids: c.labelIds,
+    priority: c.priority,
     due_on: c.dueOn,
     due_time: c.dueTime,
     done_at: c.doneAt,

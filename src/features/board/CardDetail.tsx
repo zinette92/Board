@@ -6,6 +6,7 @@ import remarkGfm from 'remark-gfm'
 import rehypeRaw from 'rehype-raw'
 
 import { DatePicker } from '../../components/DatePicker'
+import { PrioritySegments } from '../next/PriorityPicker'
 import { RichText } from '../../components/RichText'
 import {
   Button,
@@ -1181,6 +1182,14 @@ function CardDetailBody({
             <ScheduleEditor card={card} />
           </Section>
         ) : null}
+
+        {/* -------------------------------------------------------------- Priorité */}
+        <Section icon="⬆" title="Priorité">
+          <PrioritySegments
+            value={card.priority}
+            onChange={(next) => void store.updateCard(card.id, { priority: next })}
+          />
+        </Section>
 
         {/* ------------------------------------------------------------ Étiquettes */}
         {show.labels ? (

@@ -18,6 +18,7 @@ import { useInstallPrompt } from '../../lib/install'
 import { useStore } from '../../lib/state'
 import { LABEL_COLORS } from '../../lib/types'
 import type { Theme } from '../../lib/theme'
+import type { UiMode } from '../../lib/uiMode'
 
 /**
  * Pipette de couleur : l'`<input type="color">` natif (spectre + pipette
@@ -54,9 +55,13 @@ function ColorInput({
 export function SettingsView({
   theme,
   setTheme,
+  uiMode,
+  setUiMode,
 }: {
   theme: Theme
   setTheme: (next: Theme) => void
+  uiMode: UiMode
+  setUiMode: (next: UiMode) => void
 }) {
   const store = useStore()
   // Un seul tableau en pratique : le fond se règle sur le premier actif.
@@ -216,6 +221,32 @@ export function SettingsView({
           ) : (
             <p className="text-xs text-muted">Aucun tableau.</p>
           )}
+        </section>
+
+        {/* ------------------------------------------------------- Interface */}
+        <section className="rounded-xl border border-line bg-surface p-4">
+          <h3 className="mb-1 text-sm font-semibold">Interface</h3>
+          <p className="mb-3 text-xs text-muted">
+            La nouvelle interface range la journée par priorité, derrière une barre de menus à
+            gauche. Les deux lisent les mêmes données : basculer ne déplace et ne supprime rien.
+          </p>
+          <div className="flex gap-1.5">
+            {(
+              [
+                ['classic', 'Actuelle'],
+                ['next', 'Nouvelle'],
+              ] as const
+            ).map(([value, label]) => (
+              <Button
+                key={value}
+                size="sm"
+                variant={uiMode === value ? 'primary' : 'subtle'}
+                onClick={() => setUiMode(value)}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
         </section>
 
         {/* ------------------------------------------------------------ Thème */}

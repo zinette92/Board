@@ -119,6 +119,13 @@ export type WorkPage = {
   updatedAt: string
 }
 
+/**
+ * Les trois niveaux de priorité d'une carte. Indépendants de l'étiquette : une
+ * tâche de santé peut être prioritaire, une tâche business secondaire.
+ */
+export const CARD_PRIORITIES = ['high', 'normal', 'low'] as const
+export type CardPriority = (typeof CARD_PRIORITIES)[number]
+
 export type Card = {
   id: ID
   boardId: ID
@@ -145,6 +152,11 @@ export type Card = {
    */
   contribution: number
   labelIds: ID[]
+  /**
+   * Haute, normale ou basse. C'est elle qui groupe la journée, et non la
+   * position de la carte dans sa colonne.
+   */
+  priority: CardPriority
   /** `YYYY-MM-DD` ou null. */
   dueOn: string | null
   /** Heure de l'échéance, `HH:MM` ou null — n'existe qu'avec `dueOn`. */

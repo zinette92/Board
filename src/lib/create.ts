@@ -76,6 +76,7 @@ export function makeCard(boardId: ID, listId: ID, title: string, position: numbe
     goalId: null,
     contribution: 1,
     labelIds: [],
+    priority: 'normal',
     dueOn: null,
     dueTime: null,
     doneAt: null,

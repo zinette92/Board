@@ -1,7 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 
-import { App } from './App'
+import { Root } from './Root'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { AuthGate } from './features/auth/AuthGate'
 import { StoreProvider } from './lib/state'
@@ -57,7 +57,7 @@ createRoot(host).render(
       {isConfigured ? (
         <AuthGate>
           <StoreProvider>
-            <App />
+            <Root />
           </StoreProvider>
         </AuthGate>
       ) : (
