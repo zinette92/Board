@@ -67,7 +67,7 @@ export function NextShell({
   }
 
   return (
-    <div className="flex h-full">
+    <div data-next-shell className="flex h-full">
       <aside className="flex w-60 shrink-0 flex-col border-r border-line bg-surface px-4 py-5">
         <div className="flex items-center gap-2.5 px-1 pb-6">
           <span
