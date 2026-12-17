@@ -58,7 +58,7 @@ export function CardDrawer({ cardId, onClose }: { cardId: ID; onClose: () => voi
     <aside
       ref={frame}
       aria-label={`Fiche — ${card.title}`}
-      className="flex min-h-0 w-[480px] shrink-0 flex-col border-l border-line bg-surface shadow-xl"
+      className="relative z-50 flex min-h-0 w-[480px] shrink-0 flex-col border-l border-line bg-surface shadow-xl"
     >
       <div className="flex justify-end px-3 pt-3">
         <IconButton label="Fermer la fiche" onClick={onClose}>

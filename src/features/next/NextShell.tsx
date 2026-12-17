@@ -118,6 +118,7 @@ export function NextShell({
             <DayView
               board={board}
               day={day}
+              openCardId={openCardId}
               railHidden={openCardId !== null}
               onOpenCard={setOpenCardId}
               onOpenDone={() => setDoneOpen(true)}
@@ -151,6 +152,9 @@ export function NextShell({
         ) : null}
       </div>
 
+      {/* Le voile : tout s'éteint sauf la tâche ouverte et sa fiche. Il mange
+          aussi les clics, et un clic sur lui referme — comme la fenêtre. */}
+      {openCardId ? <div aria-hidden className="fixed inset-0 z-40 bg-black/45" /> : null}
       {openCardId ? <CardDrawer cardId={openCardId} onClose={closeCard} /> : null}
       {doneOpen ? (
         <DoneArchive onClose={() => setDoneOpen(false)} onOpenCard={setOpenCardId} />

@@ -17,11 +17,14 @@ export function TaskRow({
   card,
   labels,
   day,
+  lit = false,
   onOpen,
 }: {
   card: Card
   labels: Label[]
   day: string
+  /** Sa fiche est ouverte : elle passe au-dessus du voile, seule éclairée. */
+  lit?: boolean
   onOpen: (id: string) => void
 }) {
   const store = useStore()
@@ -45,6 +48,8 @@ export function TaskRow({
         high ? 'border-line bg-surface shadow-sm' : 'border-line bg-surface',
         card.priority === 'low' && 'bg-transparent',
         'hover:border-accent/40',
+        // Hors du voile : il lui faut un fond à elle, même en priorité basse.
+        lit && 'relative z-50 border-accent/40 bg-surface shadow-lg',
       )}
     >
       <button

@@ -51,12 +51,15 @@ const dayFormatter = new Intl.DateTimeFormat('fr-FR', {
 export function DayView({
   board,
   day,
+  openCardId = null,
   railHidden = false,
   onOpenCard,
   onOpenDone,
 }: {
   board: Board
   day: string
+  /** La carte ouverte dans le tiroir : sa ligne reste éclairée. */
+  openCardId?: ID | null
   /** Une fiche est ouverte à droite : elle prend la place des listes. */
   railHidden?: boolean
   onOpenCard: (id: ID) => void
@@ -228,8 +231,20 @@ export function DayView({
           </form>
         ) : null}
 
-        <Group title={PRIORITY_SECTIONS.high} cards={high} day={day} onOpen={onOpenCard} />
-        <Group title={PRIORITY_SECTIONS.normal} cards={normal} day={day} onOpen={onOpenCard} />
+        <Group
+          title={PRIORITY_SECTIONS.high}
+          cards={high}
+          day={day}
+          lit={openCardId}
+          onOpen={onOpenCard}
+        />
+        <Group
+          title={PRIORITY_SECTIONS.normal}
+          cards={normal}
+          day={day}
+          lit={openCardId}
+          onOpen={onOpenCard}
+        />
 
         {rest.length > 0 ? (
           low ? (
@@ -237,6 +252,7 @@ export function DayView({
               title={PRIORITY_SECTIONS.low}
               cards={rest}
               day={day}
+              lit={openCardId}
               onOpen={onOpenCard}
               onFold={() => setLow(false)}
             />
@@ -328,12 +344,15 @@ function Group({
   title,
   cards,
   day,
+  lit,
   onOpen,
   onFold,
 }: {
   title: string
   cards: Card[]
   day: string
+  /** La carte dont la fiche est ouverte, s'il y en a une. */
+  lit: ID | null
   onOpen: (id: ID) => void
   onFold?: () => void
 }) {
@@ -352,7 +371,14 @@ function Group({
       </h2>
       <div className="flex flex-col gap-2.5">
         {cards.map((card) => (
-          <TaskRow key={card.id} card={card} labels={store.labels} day={day} onOpen={onOpen} />
+          <TaskRow
+            key={card.id}
+            card={card}
+            labels={store.labels}
+            day={day}
+            lit={card.id === lit}
+            onOpen={onOpen}
+          />
         ))}
       </div>
     </section>
