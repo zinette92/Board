@@ -30,7 +30,6 @@ export function TaskRow({
   const store = useStore()
   const label = labels.find((item) => item.id === card.labelIds[0])
   const late = card.dueOn !== null && card.dueOn < day
-  const high = card.priority === 'high'
 
   return (
     <div
@@ -44,9 +43,7 @@ export function TaskRow({
         }
       }}
       className={cx(
-        'flex cursor-pointer items-center gap-3.5 rounded-2xl border px-4 py-3 transition-colors',
-        high ? 'border-line bg-surface shadow-sm' : 'border-line bg-surface',
-        card.priority === 'low' && 'bg-transparent',
+        'flex cursor-pointer items-center gap-3.5 rounded-2xl border border-line bg-surface px-4 py-3 shadow-sm transition-colors',
         'hover:border-accent/40',
         // Hors du voile : il lui faut un fond à elle, même en priorité basse.
         lit && 'relative z-50 border-accent/40 bg-surface shadow-lg',
@@ -63,12 +60,7 @@ export function TaskRow({
         className="size-[22px] shrink-0 rounded-full border-[1.5px] border-line transition-colors hover:border-accent hover:bg-accent/10"
       />
 
-      <p
-        className={cx(
-          'min-w-0 flex-1 truncate text-[15px] leading-snug',
-          card.priority === 'low' ? 'font-normal text-ink' : 'font-medium text-ink',
-        )}
-      >
+      <p className="min-w-0 flex-1 truncate text-[15px] leading-snug font-medium text-ink">
         {card.title}
       </p>
 

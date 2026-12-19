@@ -109,9 +109,10 @@ export function PrioritySegments({
 }
 
 function toneOf(value: CardPriority): string {
+  // Seule la priorité haute se signale. Normale et basse portent la même
+  // pastille : c'est le mot qui les distingue, pas un dégradé de gris.
   if (value === 'high') return 'bg-ink text-bg'
-  if (value === 'normal') return 'border border-line text-muted'
-  return 'text-muted'
+  return 'border border-line text-muted'
 }
 
 function dotOf(value: CardPriority): string {
